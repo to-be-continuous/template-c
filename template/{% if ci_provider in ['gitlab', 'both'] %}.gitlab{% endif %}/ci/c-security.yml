@@ -1,0 +1,15 @@
+security:c:
+  extends: .c-nix-base
+  stage: security
+  needs:
+    - lint:c
+  script:
+    - nix develop --command ./scripts/verify-c.sh --security
+  artifacts:
+    when: always
+    expire_in: 30 days
+    paths:
+      - trivy-c.sarif
+      - sbom-c.cdx.json
+    reports:
+      cyclonedx: sbom-c.cdx.json

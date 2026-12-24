@@ -1,0 +1,115 @@
+#include <setjmp.h>
+#include <stdarg.h>
+#include <stddef.h>
+#include <stdint.h>
+
+#include <cmocka.h>
+
+#include "{{ c_identifier }}/core.h"
+
+static void test_checked_add_nominal_and_errors(void **state) {
+    (void)state;
+    size_t result = 0U;
+
+    {{ c_identifier }}_status_t st = {{ c_identifier }}_checked_add(10U, 32U, &result);
+    assert_int_equal(st, {{ c_identifier | upper }}_OK);
+    assert_uint_equal(result, 42U);
+
+    st = {{ c_identifier }}_checked_add(SIZE_MAX, 1U, &result);
+    assert_int_equal(st, {{ c_identifier | upper }}_ERR_OVERFLOW);
+
+    st = {{ c_identifier }}_checked_add(1U, 1U, NULL);
+    assert_int_equal(st, {{ c_identifier | upper }}_ERR_INVALID_ARG);
+}
+
+static void test_checked_mul_nominal_and_errors(void **state) {
+    (void)state;
+    size_t result = 0U;
+
+    {{ c_identifier }}_status_t st = {{ c_identifier }}_checked_mul(6U, 7U, &result);
+    assert_int_equal(st, {{ c_identifier | upper }}_OK);
+    assert_uint_equal(result, 42U);
+
+    st = {{ c_identifier }}_checked_mul(0U, SIZE_MAX, &result);
+    assert_int_equal(st, {{ c_identifier | upper }}_OK);
+    assert_uint_equal(result, 0U);
+
+    st = {{ c_identifier }}_checked_mul(SIZE_MAX, 2U, &result);
+    assert_int_equal(st, {{ c_identifier | upper }}_ERR_OVERFLOW);
+
+    st = {{ c_identifier }}_checked_mul(2U, 2U, NULL);
+    assert_int_equal(st, {{ c_identifier | upper }}_ERR_INVALID_ARG);
+}
+
+static void test_buffer_lifecycle_and_append(void **state) {
+    (void)state;
+
+    assert_null({{ c_identifier }}_buffer_create(0U));
+    {{ c_identifier }}_buffer_destroy(NULL);
+
+    {{ c_identifier }}_buffer_t *buf = {{ c_identifier }}_buffer_create(8U);
+    assert_non_null(buf);
+    assert_uint_equal(buf->length, 0U);
+    assert_uint_equal(buf->capacity, 8U);
+
+    const uint8_t chunk[] = {1U, 2U, 3U, 4U};
+    {{ c_identifier }}_status_t st = {{ c_identifier }}_buffer_append(buf, chunk, 0U);
+    assert_int_equal(st, {{ c_identifier | upper }}_OK);
+
+    st = {{ c_identifier }}_buffer_append(buf, chunk, sizeof(chunk));
+    assert_int_equal(st, {{ c_identifier | upper }}_OK);
+    assert_uint_equal(buf->length, 4U);
+
+    st = {{ c_identifier }}_buffer_append(NULL, chunk, sizeof(chunk));
+    assert_int_equal(st, {{ c_identifier | upper }}_ERR_INVALID_ARG);
+
+    st = {{ c_identifier }}_buffer_append(buf, NULL, 1U);
+    assert_int_equal(st, {{ c_identifier | upper }}_ERR_INVALID_ARG);
+
+    st = {{ c_identifier }}_buffer_append(buf, chunk, SIZE_MAX);
+    assert_int_equal(st, {{ c_identifier | upper }}_ERR_OVERFLOW);
+
+    const uint8_t too_large[] = {5U, 6U, 7U, 8U, 9U};
+    st = {{ c_identifier }}_buffer_append(buf, too_large, sizeof(too_large));
+    assert_int_equal(st, {{ c_identifier | upper }}_ERR_CAPACITY);
+
+    {{ c_identifier }}_buffer_destroy(buf);
+}
+
+static void test_format_summary(void **state) {
+    (void)state;
+
+    {{ c_identifier }}_buffer_t *buf = {{ c_identifier }}_buffer_create(16U);
+    assert_non_null(buf);
+
+    char out[64] = {0};
+    {{ c_identifier }}_status_t st = {{ c_identifier }}_format_summary(buf, out, sizeof(out));
+    assert_int_equal(st, {{ c_identifier | upper }}_OK);
+    assert_string_equal(out, "len=0 cap=16");
+
+    st = {{ c_identifier }}_format_summary(NULL, out, sizeof(out));
+    assert_int_equal(st, {{ c_identifier | upper }}_ERR_INVALID_ARG);
+
+    st = {{ c_identifier }}_format_summary(buf, NULL, sizeof(out));
+    assert_int_equal(st, {{ c_identifier | upper }}_ERR_INVALID_ARG);
+
+    st = {{ c_identifier }}_format_summary(buf, out, 0U);
+    assert_int_equal(st, {{ c_identifier | upper }}_ERR_INVALID_ARG);
+
+    char tiny[4] = {0};
+    st = {{ c_identifier }}_format_summary(buf, tiny, sizeof(tiny));
+    assert_int_equal(st, {{ c_identifier | upper }}_ERR_CAPACITY);
+
+    {{ c_identifier }}_buffer_destroy(buf);
+}
+
+int main(void) {
+    const struct CMUnitTest tests[] = {
+        cmocka_unit_test(test_checked_add_nominal_and_errors),
+        cmocka_unit_test(test_checked_mul_nominal_and_errors),
+        cmocka_unit_test(test_buffer_lifecycle_and_append),
+        cmocka_unit_test(test_format_summary),
+    };
+
+    return cmocka_run_group_tests(tests, NULL, NULL);
+}

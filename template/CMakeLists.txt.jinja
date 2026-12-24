@@ -1,0 +1,130 @@
+cmake_minimum_required(VERSION 3.31)
+
+project(
+    {{ project_name }}
+    VERSION 0.1.0
+    DESCRIPTION "{{ project_description }}"
+    LANGUAGES C
+)
+
+list(APPEND CMAKE_MODULE_PATH "${CMAKE_CURRENT_SOURCE_DIR}/cmake")
+
+include(GNUInstallDirs)
+include(CompilerWarnings)
+include(Hardening)
+include(SanitizerOptions)
+include(Coverage)
+
+add_library(project_warnings INTERFACE)
+target_set_strict_warnings(project_warnings)
+
+add_library(project_hardening_lib INTERFACE)
+target_enable_hardening(project_hardening_lib FALSE)
+
+add_library(project_hardening_exe INTERFACE)
+target_enable_hardening(project_hardening_exe TRUE)
+
+add_library(project_sanitizers INTERFACE)
+target_enable_sanitizers(project_sanitizers)
+
+add_library(project_coverage INTERFACE)
+target_enable_coverage(project_coverage)
+
+{% if project_type == 'library' -%}
+if(EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/src/core.c")
+    add_library({{ c_identifier }} SHARED src/core.c)
+    add_library({{ c_identifier }}::{{ c_identifier }} ALIAS {{ c_identifier }})
+
+    set_target_properties(
+        {{ c_identifier }}
+        PROPERTIES
+            VERSION "${PROJECT_VERSION}"
+            SOVERSION "${PROJECT_VERSION_MAJOR}"
+            C_VISIBILITY_PRESET hidden
+            VISIBILITY_INLINES_HIDDEN ON
+    )
+
+    target_compile_definitions({{ c_identifier }} PRIVATE {{ c_identifier | upper }}_BUILDING_LIB)
+    target_include_directories(
+        {{ c_identifier }}
+        PUBLIC
+            $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/include>
+            $<INSTALL_INTERFACE:${CMAKE_INSTALL_INCLUDEDIR}>
+    )
+    target_link_libraries(
+        {{ c_identifier }}
+        PRIVATE
+            project_warnings
+            project_hardening_lib
+            project_sanitizers
+            project_coverage
+    )
+
+    configure_file(
+        cmake/pkgconfig.pc.in
+        "${CMAKE_CURRENT_BINARY_DIR}/{{ project_name }}.pc"
+        @ONLY
+    )
+
+    install(
+        TARGETS {{ c_identifier }}
+        LIBRARY DESTINATION "${CMAKE_INSTALL_LIBDIR}"
+        ARCHIVE DESTINATION "${CMAKE_INSTALL_LIBDIR}"
+    )
+    install(
+        DIRECTORY include/{{ c_identifier }}
+        DESTINATION "${CMAKE_INSTALL_INCLUDEDIR}"
+    )
+    install(
+        FILES "${CMAKE_CURRENT_BINARY_DIR}/{{ project_name }}.pc"
+        DESTINATION "${CMAKE_INSTALL_LIBDIR}/pkgconfig"
+    )
+endif()
+{% else -%}
+if(EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/src/core.c")
+    add_library({{ c_identifier }}_core STATIC src/core.c)
+    add_library({{ c_identifier }}::core ALIAS {{ c_identifier }}_core)
+
+    target_include_directories(
+        {{ c_identifier }}_core
+        PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}/include"
+    )
+    target_link_libraries(
+        {{ c_identifier }}_core
+        PRIVATE
+            project_warnings
+            project_hardening_lib
+            project_sanitizers
+            project_coverage
+    )
+
+    if(EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/src/main.c")
+        add_executable(${PROJECT_NAME} src/main.c)
+        target_link_libraries(
+            ${PROJECT_NAME}
+            PRIVATE
+                {{ c_identifier }}::core
+                project_warnings
+                project_hardening_exe
+                project_sanitizers
+                project_coverage
+        )
+        install(
+            TARGETS ${PROJECT_NAME}
+            RUNTIME DESTINATION "${CMAKE_INSTALL_BINDIR}"
+        )
+    endif()
+endif()
+{% endif %}
+enable_testing()
+
+if(
+    NOT ENABLE_FUZZING
+    AND EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/tests/CMakeLists.txt"
+)
+    add_subdirectory(tests)
+endif()
+
+if(ENABLE_FUZZING AND EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/fuzz/CMakeLists.txt")
+    add_subdirectory(fuzz)
+endif()

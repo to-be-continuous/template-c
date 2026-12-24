@@ -1,0 +1,15 @@
+# Managed by template-c (synced into .git/info/exclude by nix/parts/00-harness.nix)
+.direnv/
+build/
+CMakeUserPresets.json
+compile_commands.json
+*.gcda
+*.gcno
+*.gcov
+*.sarif
+*.cdx.json
+checksec-*.json
+sbom-*.json
+abi/current.abi
+result
+result-*

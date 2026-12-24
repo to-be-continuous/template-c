@@ -1,0 +1,39 @@
+# {{ project_name }}
+
+{{ project_description }}
+
+## Toolchain and Build
+
+This project uses ISO C{{ c_standard }}, CMake + Ninja (`CMakePresets.json`), and Nix (`flake-parts` in `nix/parts/`).
+
+```bash
+# Enter reproducible development shell
+nix develop
+
+# Configure and build with Clang (Debug + compile_commands.json)
+cmake --preset clang-debug
+cmake --build --preset clang-debug
+ctest --preset clang-debug
+
+# Run strict verification gates
+./scripts/verify-c.sh --lint
+./scripts/verify-c.sh --unit
+./scripts/verify-c.sh --security
+./scripts/verify-c.sh --deep
+./scripts/verify-c.sh --all
+```
+
+## Available CMake Presets
+
+- `clang-debug`: Clang 21 Debug build generating `build/clang-debug/compile_commands.json`
+- `clang-asan-ubsan`: Clang AddressSanitizer + LeakSanitizer + UndefinedBehaviorSanitizer
+- `clang-tsan`: Clang ThreadSanitizer
+- `clang-fuzz`: Clang `libFuzzer` + ASan + UBSan
+- `gcc-debug`: GCC 15 Debug build
+- `gcc-analyzer`: GCC 15 static analyzer (`-fanalyzer -Werror`)
+- `gcc-coverage`: GCC 15 coverage (`--coverage`) for `gcovr`
+- `gcc-release-hardened`: GCC 15 OpenSSF hardened release build (`_FORTIFY_SOURCE=3`, Full RELRO, PIE/PIC, Stack Canary, CET/PAC)
+
+## License
+
+{{ license }} — Copyright (c) 2026 {{ author }}

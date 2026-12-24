@@ -1,0 +1,6 @@
+add_executable(fuzz_core fuzz_core.c)
+target_link_libraries(
+    fuzz_core
+    PRIVATE {% if project_type == 'library' %}{{ c_identifier }}::{{ c_identifier }}{% else %}{{ c_identifier }}::core{% endif %} project_warnings project_sanitizers
+)
+target_link_options(fuzz_core PRIVATE -fsanitize=fuzzer)

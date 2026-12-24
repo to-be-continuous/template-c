@@ -1,0 +1,31 @@
+#include <stddef.h>
+#include <stdint.h>
+
+#include "{{ c_identifier }}/core.h"
+
+int LLVMFuzzerTestOneInput(const uint8_t *data, size_t size);
+
+int LLVMFuzzerTestOneInput(const uint8_t *data, size_t size) {
+    if (data == NULL || size == 0U) {
+        return 0;
+    }
+
+    size_t sum = 0U;
+    size_t prod = 0U;
+    (void){{ c_identifier }}_checked_add(size, (size_t)data[0], &sum);
+    (void){{ c_identifier }}_checked_mul(size, (size_t)data[0], &prod);
+
+    size_t cap = (size_t)data[0] + 1U;
+    {{ c_identifier }}_buffer_t *buf = {{ c_identifier }}_buffer_create(cap);
+    if (buf == NULL) {
+        return 0;
+    }
+
+    (void){{ c_identifier }}_buffer_append(buf, data + 1U, size - 1U);
+
+    char summary[64] = {0};
+    (void){{ c_identifier }}_format_summary(buf, summary, sizeof(summary));
+
+    {{ c_identifier }}_buffer_destroy(buf);
+    return 0;
+}

@@ -1,0 +1,96 @@
+rules:
+  - id: c-no-gets
+    languages: [c]
+    severity: ERROR
+    message: Never use gets(); it is unconditionally vulnerable to buffer overflow. Use fgets() with explicit bounds.
+    pattern: gets(...)
+    paths:
+      exclude:
+        - "build/"
+        - ".direnv/"
+        - "policy/"
+
+  - id: c-no-unbounded-string-copy
+    languages: [c]
+    severity: ERROR
+    message: Do not use strcpy(), strcat(), or strncpy(). Use bounded snprintf() or length-checked memcpy().
+    pattern-either:
+      - pattern: strcpy(...)
+      - pattern: strcat(...)
+      - pattern: strncpy(...)
+    paths:
+      exclude:
+        - "build/"
+        - ".direnv/"
+        - "policy/"
+
+  - id: c-no-unbounded-sprintf
+    languages: [c]
+    severity: ERROR
+    message: Do not use sprintf() or vsprintf(). Use snprintf() or vsnprintf() with explicit buffer size.
+    pattern-either:
+      - pattern: sprintf(...)
+      - pattern: vsprintf(...)
+    paths:
+      exclude:
+        - "build/"
+        - ".direnv/"
+        - "policy/"
+
+  - id: c-no-unbounded-scanf-string
+    languages: [c]
+    severity: ERROR
+    message: Do not use unbounded %s in scanf()/sscanf()/fscanf(). Specify a field width or parse with fgets().
+    pattern-either:
+      - patterns:
+          - pattern: scanf($FMT, ...)
+          - metavariable-regex:
+              metavariable: $FMT
+              regex: '".*%s.*"'
+      - patterns:
+          - pattern: sscanf($SRC, $FMT, ...)
+          - metavariable-regex:
+              metavariable: $FMT
+              regex: '".*%s.*"'
+      - patterns:
+          - pattern: fscanf($STREAM, $FMT, ...)
+          - metavariable-regex:
+              metavariable: $FMT
+              regex: '".*%s.*"'
+    paths:
+      exclude:
+        - "build/"
+        - ".direnv/"
+        - "policy/"
+
+  - id: c-no-command-injection-system
+    languages: [c]
+    severity: ERROR
+    message: Avoid system() and popen(); spawn processes directly with explicit argv arrays.
+    pattern-either:
+      - pattern: system(...)
+      - pattern: popen(...)
+    paths:
+      exclude:
+        - "build/"
+        - ".direnv/"
+        - "policy/"
+
+  - id: c-no-unsafe-conversion-or-temp
+    languages: [c]
+    severity: ERROR
+    message: Avoid atoi/atol/atof, strtok, rand/srand, mktemp, and tmpnam; use strtol/strtod, strtok_r, CSPRNG, and mkstemp.
+    pattern-either:
+      - pattern: atoi(...)
+      - pattern: atol(...)
+      - pattern: atof(...)
+      - pattern: strtok(...)
+      - pattern: rand(...)
+      - pattern: srand(...)
+      - pattern: mktemp(...)
+      - pattern: tmpnam(...)
+    paths:
+      exclude:
+        - "build/"
+        - ".direnv/"
+        - "policy/"

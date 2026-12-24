@@ -1,0 +1,142 @@
+#include "{{ c_identifier }}/core.h"
+
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#if defined(__STDC_VERSION__) && __STDC_VERSION__ >= 202311L
+#include <stdckdint.h>
+#endif
+
+static const size_t SUMMARY_SCRATCH_CAP = 64U;
+
+{{ c_identifier }}_status_t {{ c_identifier }}_checked_add(size_t lhs, size_t rhs, size_t *out) {
+    if (out == NULL) {
+        return {{ c_identifier | upper }}_ERR_INVALID_ARG;
+    }
+
+    size_t result = 0U;
+#if defined(__STDC_VERSION__) && __STDC_VERSION__ >= 202311L
+    if (ckd_add(&result, lhs, rhs)) {
+        return {{ c_identifier | upper }}_ERR_OVERFLOW;
+    }
+#else
+    if (lhs > SIZE_MAX - rhs) {
+        return {{ c_identifier | upper }}_ERR_OVERFLOW;
+    }
+    result = lhs + rhs;
+#endif
+
+    *out = result;
+    return {{ c_identifier | upper }}_OK;
+}
+
+{{ c_identifier }}_status_t {{ c_identifier }}_checked_mul(size_t lhs, size_t rhs, size_t *out) {
+    if (out == NULL) {
+        return {{ c_identifier | upper }}_ERR_INVALID_ARG;
+    }
+
+    size_t result = 0U;
+#if defined(__STDC_VERSION__) && __STDC_VERSION__ >= 202311L
+    if (ckd_mul(&result, lhs, rhs)) {
+        return {{ c_identifier | upper }}_ERR_OVERFLOW;
+    }
+#else
+    if (lhs != 0U && rhs > SIZE_MAX / lhs) {
+        return {{ c_identifier | upper }}_ERR_OVERFLOW;
+    }
+    result = lhs * rhs;
+#endif
+
+    *out = result;
+    return {{ c_identifier | upper }}_OK;
+}
+
+{{ c_identifier }}_buffer_t *{{ c_identifier }}_buffer_create(size_t capacity) {
+    if (capacity == 0U) {
+        return NULL;
+    }
+
+    {{ c_identifier }}_buffer_t *buf = malloc(sizeof(*buf));
+    if (buf == NULL) {
+        goto cleanup;
+    }
+
+    buf->data = NULL;
+    buf->length = 0U;
+    buf->capacity = 0U;
+
+    uint8_t *storage = malloc(capacity);
+    if (storage == NULL) {
+        goto cleanup;
+    }
+
+    memset(storage, 0, capacity);
+    buf->data = storage;
+    buf->capacity = capacity;
+    return buf;
+
+cleanup:
+    free(buf);
+    return NULL;
+}
+
+{{ c_identifier }}_status_t {{ c_identifier }}_buffer_append({{ c_identifier }}_buffer_t *buf, const uint8_t *src, size_t len) {
+    if (buf == NULL || buf->data == NULL) {
+        return {{ c_identifier | upper }}_ERR_INVALID_ARG;
+    }
+
+    if (len == 0U) {
+        return {{ c_identifier | upper }}_OK;
+    }
+
+    if (src == NULL) {
+        return {{ c_identifier | upper }}_ERR_INVALID_ARG;
+    }
+
+    size_t next_len = 0U;
+    if ({{ c_identifier }}_checked_add(buf->length, len, &next_len) != {{ c_identifier | upper }}_OK) {
+        return {{ c_identifier | upper }}_ERR_OVERFLOW;
+    }
+
+    if (next_len > buf->capacity) {
+        return {{ c_identifier | upper }}_ERR_CAPACITY;
+    }
+
+    memcpy(buf->data + buf->length, src, len);
+    buf->length = next_len;
+    return {{ c_identifier | upper }}_OK;
+}
+
+void {{ c_identifier }}_buffer_destroy({{ c_identifier }}_buffer_t *buf) {
+    if (buf == NULL) {
+        return;
+    }
+
+    free(buf->data);
+    buf->data = NULL;
+    buf->length = 0U;
+    buf->capacity = 0U;
+    free(buf);
+}
+
+{{ c_identifier }}_status_t {{ c_identifier }}_format_summary(const {{ c_identifier }}_buffer_t *buf, char *out,
+{{ ' ' * (c_identifier | length * 2 + 26) }}size_t out_size) {
+    if (buf == NULL || out == NULL || out_size == 0U) {
+        return {{ c_identifier | upper }}_ERR_INVALID_ARG;
+    }
+
+    char scratch[64] = {0};
+    int written =
+        snprintf(scratch, SUMMARY_SCRATCH_CAP, "len=%zu cap=%zu", buf->length, buf->capacity);
+    if (written < 0 || (size_t)written >= SUMMARY_SCRATCH_CAP) {
+        return {{ c_identifier | upper }}_ERR_CAPACITY;
+    }
+
+    size_t needed = (size_t)written + 1U;
+    if (needed > out_size) {
+        return {{ c_identifier | upper }}_ERR_CAPACITY;
+    }
+
+    memcpy(out, scratch, needed);
+    return {{ c_identifier | upper }}_OK;
+}

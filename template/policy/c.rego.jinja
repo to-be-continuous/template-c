@@ -1,0 +1,127 @@
+package main
+
+import rego.v1
+
+# 1. Validate root CMakePresets.json include contract for child template inheritance.
+deny contains msg if {
+	input.include
+	not input.configurePresets
+	not "cmake/presets/c-base.json" in input.include
+	msg := "CMakePresets.json must include 'cmake/presets/c-base.json'."
+}
+
+deny contains msg if {
+	input.include
+	not input.configurePresets
+	input.version < 8
+	msg := sprintf("CMakePresets.json must use schema version >= 8 (found %v).", [input.version])
+}
+
+# 2. Validate cmake/presets/c-base.json required presets and compiler separation.
+required_presets := {
+	"clang-debug",
+	"clang-asan-ubsan",
+	"clang-tsan",
+	"clang-fuzz",
+	"gcc-analyzer",
+	"gcc-coverage",
+	"gcc-release-hardened",
+}
+
+preset_by_name[preset.name] := preset if {
+	some preset in input.configurePresets
+}
+
+deny contains msg if {
+	input.configurePresets
+	input.version < 8
+	msg := sprintf("cmake/presets/c-base.json must use schema version >= 8 (found %v).", [input.version])
+}
+
+deny contains msg if {
+	input.configurePresets
+	some name in required_presets
+	not preset_by_name[name]
+	msg := sprintf("cmake/presets/c-base.json must define configure preset '%s'.", [name])
+}
+
+deny contains msg if {
+	input.configurePresets
+	base := preset_by_name["c-base"]
+	base.cacheVariables.CMAKE_C_STANDARD != "{{ c_standard }}"
+	msg := sprintf("c-base preset must target C{{ c_standard }} (found '%s').", [base.cacheVariables.CMAKE_C_STANDARD])
+}
+
+deny contains msg if {
+	input.configurePresets
+	base := preset_by_name["c-base"]
+	base.cacheVariables.ENABLE_WERROR != "ON"
+	msg := "c-base preset must enforce ENABLE_WERROR=ON."
+}
+
+deny contains msg if {
+	input.configurePresets
+	base := preset_by_name["c-base"]
+	base.cacheVariables.CMAKE_EXPORT_COMPILE_COMMANDS != "ON"
+	msg := "c-base preset must enforce CMAKE_EXPORT_COMPILE_COMMANDS=ON."
+}
+
+deny contains msg if {
+	input.configurePresets
+	base := preset_by_name["c-base"]
+	base.binaryDir != "${sourceDir}/build/${presetName}"
+	msg := "c-base preset must isolate build directories via '${sourceDir}/build/${presetName}'."
+}
+
+deny contains msg if {
+	input.configurePresets
+	hardened := preset_by_name["gcc-release-hardened"]
+	hardened.cacheVariables.ENABLE_HARDENING != "ON"
+	msg := "gcc-release-hardened preset must enforce ENABLE_HARDENING=ON."
+}
+
+deny contains msg if {
+	input.configurePresets
+	hardened := preset_by_name["gcc-release-hardened"]
+	hardened.cacheVariables.CMAKE_POSITION_INDEPENDENT_CODE != "ON"
+	msg := "gcc-release-hardened preset must enforce CMAKE_POSITION_INDEPENDENT_CODE=ON."
+}
+
+# 3. Validate checksec JSON ELF hardening report (wrapped under input.checksec_report).
+allowed_pie_values := {"PIE Enabled", "DSO"}
+
+deny contains msg if {
+	input.checksec_report
+	count(input.checksec_report) == 0
+	msg := "checksec_report must contain at least one hardened ELF binary."
+}
+
+deny contains msg if {
+	some entry in input.checksec_report
+	entry.checks.relro.value != "Full RELRO"
+	msg := sprintf("ELF binary '%s' must enable Full RELRO (found '%s').", [entry.name, entry.checks.relro.value])
+}
+
+deny contains msg if {
+	some entry in input.checksec_report
+	entry.checks.canary.value != "Canary Found"
+	msg := sprintf("ELF binary '%s' must enable Stack Canary (found '%s').", [entry.name, entry.checks.canary.value])
+}
+
+deny contains msg if {
+	some entry in input.checksec_report
+	entry.checks.nx.value != "NX enabled"
+	msg := sprintf("ELF binary '%s' must enable NX stack (found '%s').", [entry.name, entry.checks.nx.value])
+}
+
+deny contains msg if {
+	some entry in input.checksec_report
+	not entry.checks.pie.value in allowed_pie_values
+	msg := sprintf("ELF binary '%s' must be PIE Enabled or DSO (found '%s').", [entry.name, entry.checks.pie.value])
+}
+
+deny contains msg if {
+	some entry in input.checksec_report
+	entry.checks.rpath.value != "No RPATH"
+	msg := sprintf("ELF binary '%s' must not embed RPATH (found '%s').", [entry.name, entry.checks.rpath.value])
+}

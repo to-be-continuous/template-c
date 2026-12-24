@@ -1,0 +1,56 @@
+#include <setjmp.h>
+#include <stdarg.h>
+#include <stdbool.h>
+#include <stddef.h>
+#include <stdint.h>
+
+#include <cmocka.h>
+
+#include "{{ c_identifier }}/core.h"
+
+extern void *__real_malloc(size_t size);
+void *__wrap_malloc(size_t size);
+
+static bool g_mock_malloc_active = false;
+
+void *__wrap_malloc(size_t size) {
+    if (g_mock_malloc_active) {
+        bool allow = mock_type(bool);
+        if (!allow) {
+            return NULL;
+        }
+    }
+    return __real_malloc(size);
+}
+
+static void test_buffer_create_oom_struct_alloc(void **state) {
+    (void)state;
+
+    will_return(__wrap_malloc, false);
+    g_mock_malloc_active = true;
+    {{ c_identifier }}_buffer_t *buf = {{ c_identifier }}_buffer_create(16U);
+    g_mock_malloc_active = false;
+
+    assert_null(buf);
+}
+
+static void test_buffer_create_oom_storage_alloc(void **state) {
+    (void)state;
+
+    will_return(__wrap_malloc, true);
+    will_return(__wrap_malloc, false);
+    g_mock_malloc_active = true;
+    {{ c_identifier }}_buffer_t *buf = {{ c_identifier }}_buffer_create(16U);
+    g_mock_malloc_active = false;
+
+    assert_null(buf);
+}
+
+int main(void) {
+    const struct CMUnitTest tests[] = {
+        cmocka_unit_test(test_buffer_create_oom_struct_alloc),
+        cmocka_unit_test(test_buffer_create_oom_storage_alloc),
+    };
+
+    return cmocka_run_group_tests(tests, NULL, NULL);
+}

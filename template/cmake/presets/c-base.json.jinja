@@ -1,0 +1,181 @@
+{
+  "version": 10,
+  "cmakeMinimumRequired": {
+    "major": 3,
+    "minor": 31,
+    "patch": 0
+  },
+  "configurePresets": [
+    {
+      "name": "c-base",
+      "hidden": true,
+      "generator": "Ninja",
+      "binaryDir": "${sourceDir}/build/${presetName}",
+      "cacheVariables": {
+        "CMAKE_C_STANDARD": "{{ c_standard }}",
+        "CMAKE_C_STANDARD_REQUIRED": "ON",
+        "CMAKE_C_EXTENSIONS": "OFF",
+        "CMAKE_EXPORT_COMPILE_COMMANDS": "ON",
+        "ENABLE_WERROR": "ON"
+      }
+    },
+    {
+      "name": "clang-base",
+      "hidden": true,
+      "inherits": "c-base",
+      "cacheVariables": {
+        "CMAKE_C_COMPILER": "clang"
+      }
+    },
+    {
+      "name": "gcc-base",
+      "hidden": true,
+      "inherits": "c-base",
+      "cacheVariables": {
+        "CMAKE_C_COMPILER": "gcc"
+      }
+    },
+    {
+      "name": "clang-debug",
+      "inherits": "clang-base",
+      "displayName": "Clang Debug (Primary compile_commands.json)",
+      "cacheVariables": {
+        "CMAKE_BUILD_TYPE": "Debug"
+      }
+    },
+    {
+      "name": "clang-asan-ubsan",
+      "inherits": "clang-debug",
+      "displayName": "Clang ASan + LSan + UBSan",
+      "cacheVariables": {
+        "ENABLE_ASAN": "ON",
+        "ENABLE_UBSAN": "ON"
+      }
+    },
+    {
+      "name": "clang-tsan",
+      "inherits": "clang-debug",
+      "displayName": "Clang ThreadSanitizer",
+      "cacheVariables": {
+        "ENABLE_TSAN": "ON"
+      }
+    },
+    {
+      "name": "clang-fuzz",
+      "inherits": "clang-asan-ubsan",
+      "displayName": "Clang libFuzzer + ASan + UBSan",
+      "cacheVariables": {
+        "ENABLE_FUZZING": "ON"
+      }
+    },
+    {
+      "name": "gcc-debug",
+      "inherits": "gcc-base",
+      "displayName": "GCC Debug",
+      "cacheVariables": {
+        "CMAKE_BUILD_TYPE": "Debug"
+      }
+    },
+    {
+      "name": "gcc-analyzer",
+      "inherits": "gcc-debug",
+      "displayName": "GCC Static Analyzer (-fanalyzer -Werror)",
+      "cacheVariables": {
+        "ENABLE_GCC_ANALYZER": "ON"
+      }
+    },
+    {
+      "name": "gcc-coverage",
+      "inherits": "gcc-debug",
+      "displayName": "GCC Coverage (gcovr)",
+      "cacheVariables": {
+        "ENABLE_COVERAGE": "ON"
+      }
+    },
+    {
+      "name": "gcc-release-hardened",
+      "inherits": "gcc-base",
+      "displayName": "GCC OpenSSF Hardened Release",
+      "cacheVariables": {
+        "CMAKE_BUILD_TYPE": "Release",
+        "ENABLE_HARDENING": "ON",
+        "CMAKE_POSITION_INDEPENDENT_CODE": "ON"
+      }
+    }
+  ],
+  "buildPresets": [
+    {
+      "name": "clang-debug",
+      "configurePreset": "clang-debug"
+    },
+    {
+      "name": "clang-asan-ubsan",
+      "configurePreset": "clang-asan-ubsan"
+    },
+    {
+      "name": "clang-tsan",
+      "configurePreset": "clang-tsan"
+    },
+    {
+      "name": "clang-fuzz",
+      "configurePreset": "clang-fuzz"
+    },
+    {
+      "name": "gcc-debug",
+      "configurePreset": "gcc-debug"
+    },
+    {
+      "name": "gcc-analyzer",
+      "configurePreset": "gcc-analyzer"
+    },
+    {
+      "name": "gcc-coverage",
+      "configurePreset": "gcc-coverage"
+    },
+    {
+      "name": "gcc-release-hardened",
+      "configurePreset": "gcc-release-hardened"
+    }
+  ],
+  "testPresets": [
+    {
+      "name": "test-base",
+      "hidden": true,
+      "output": {
+        "outputOnFailure": true
+      }
+    },
+    {
+      "name": "clang-debug",
+      "inherits": "test-base",
+      "configurePreset": "clang-debug"
+    },
+    {
+      "name": "clang-asan-ubsan",
+      "inherits": "test-base",
+      "configurePreset": "clang-asan-ubsan",
+      "environment": {
+        "ASAN_OPTIONS": "detect_leaks=1:strict_string_checks=1:abort_on_error=1",
+        "UBSAN_OPTIONS": "print_stacktrace=1:halt_on_error=1"
+      }
+    },
+    {
+      "name": "clang-tsan",
+      "inherits": "test-base",
+      "configurePreset": "clang-tsan",
+      "environment": {
+        "TSAN_OPTIONS": "halt_on_error=1"
+      }
+    },
+    {
+      "name": "gcc-debug",
+      "inherits": "test-base",
+      "configurePreset": "gcc-debug"
+    },
+    {
+      "name": "gcc-coverage",
+      "inherits": "test-base",
+      "configurePreset": "gcc-coverage"
+    }
+  ]
+}

@@ -1,0 +1,27 @@
+# Stack Rules — C{{ c_standard }} ({{ project_type }})
+
+## Mandatory Workflow
+1. Always configure, build, and test through `CMakePresets.json` (`cmake --preset clang-debug`, `cmake --build --preset clang-debug`). Never invoke `gcc` or `clang` directly.
+2. Keep `build/clang-*` and `build/gcc-*` strictly separated so GCC-only flags (`-fanalyzer`, `-Wduplicated-branches`) never contaminate Clang's `build/clang-debug/compile_commands.json`.
+3. Run `./scripts/verify-c.sh --lint` and `./scripts/verify-c.sh --unit` after every C or CMake change.
+4. Run `./scripts/verify-c.sh --all` before marking a task done.
+
+## Forbidden C APIs and Constructs
+- Never call `gets`, `strcpy`, `strcat`, `sprintf`, `vsprintf`, `strncpy`, `strtok`, `scanf("%s")`, `atoi`, `atol`, `atof`, `rand`, `srand`, `system`, `mktemp`, or `tmpnam`.
+- Never use Variable-Length Arrays (`-Wvla`). Use fixed compile-time bounds or overflow-checked heap allocations.
+- Never use `__DATE__` or `__TIME__` (`-Werror=date-time`).
+- Never use `FetchContent` network downloads in `CMakeLists.txt`. Declare C dependencies in `nix/parts/` and resolve them offline via `pkg-config` or `find_package()`.
+
+## Mandatory Safety Patterns
+- Use `size_t` for sizes and indices; never write unsigned reverse loops with `i >= 0`.
+- Check all allocation arithmetic for integer overflow (`<stdckdint.h>` in C23 or checked `SIZE_MAX` bounds).
+- Initialize all local variables at declaration (`= {0}`).
+- Check every return value from `malloc`, `calloc`, `realloc`, `snprintf`, and I/O calls.
+- Release acquired heap buffers, file descriptors, and locks through a single `goto cleanup;` exit path.
+- Mark every internal function and global `static`. Export public library APIs only via `{{ c_identifier | upper }}_API` in `include/{{ c_identifier }}/`.
+- Write CMocka unit tests covering nominal, boundary, error, and OOM (`-Wl,--wrap=malloc`) paths.
+
+## Inheritability Contract (Child Templates)
+- Extend Nix packages, env vars, or `hardeningDisable` by adding `nix/parts/20-<domain>.nix` (never edit `flake.nix` or `nix/parts/00-harness.nix`).
+- Extend CMake presets by inheriting presets from `cmake/presets/c-base.json`.
+- Add domain checks in `scripts/verify.d/{lint,unit,security,deep}/*.sh`, Rego policies in `policy/*.rego`, Semgrep rules in `policy/semgrep-*.yml`, and ignore patterns in `.gitignore.d/20-<domain>.ignore`.

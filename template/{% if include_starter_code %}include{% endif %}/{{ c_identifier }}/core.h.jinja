@@ -1,0 +1,42 @@
+#ifndef {{ c_identifier | upper }}_CORE_H
+#define {{ c_identifier | upper }}_CORE_H
+
+#include <stdbool.h>
+#include <stddef.h>
+#include <stdint.h>
+
+#if defined(__GNUC__) || defined(__clang__)
+#define {{ c_identifier | upper }}_API __attribute__((visibility("default")))
+#else
+#define {{ c_identifier | upper }}_API
+#endif
+
+typedef enum {{ c_identifier }}_status {
+    {{ c_identifier | upper }}_OK = 0,
+    {{ c_identifier | upper }}_ERR_INVALID_ARG = 1,
+    {{ c_identifier | upper }}_ERR_OVERFLOW = 2,
+    {{ c_identifier | upper }}_ERR_NO_MEMORY = 3,
+    {{ c_identifier | upper }}_ERR_CAPACITY = 4
+} {{ c_identifier }}_status_t;
+
+typedef struct {{ c_identifier }}_buffer {
+    uint8_t *data;
+    size_t length;
+    size_t capacity;
+} {{ c_identifier }}_buffer_t;
+
+{{ c_identifier | upper }}_API {{ c_identifier }}_status_t {{ c_identifier }}_checked_add(size_t lhs, size_t rhs, size_t *out);
+
+{{ c_identifier | upper }}_API {{ c_identifier }}_status_t {{ c_identifier }}_checked_mul(size_t lhs, size_t rhs, size_t *out);
+
+{{ c_identifier | upper }}_API {{ c_identifier }}_buffer_t *{{ c_identifier }}_buffer_create(size_t capacity);
+
+{{ c_identifier | upper }}_API {{ c_identifier }}_status_t {{ c_identifier }}_buffer_append({{ c_identifier }}_buffer_t *buf, const uint8_t *src,
+{{ ' ' * (c_identifier | length * 3 + 30) }}size_t len);
+
+{{ c_identifier | upper }}_API void {{ c_identifier }}_buffer_destroy({{ c_identifier }}_buffer_t *buf);
+
+{{ c_identifier | upper }}_API {{ c_identifier }}_status_t {{ c_identifier }}_format_summary(const {{ c_identifier }}_buffer_t *buf, char *out,
+{{ ' ' * (c_identifier | length * 3 + 31) }}size_t out_size);
+
+#endif

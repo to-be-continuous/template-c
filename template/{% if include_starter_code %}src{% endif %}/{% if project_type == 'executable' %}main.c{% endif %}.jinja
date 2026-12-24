@@ -1,0 +1,32 @@
+#include <stdio.h>
+#include <stdlib.h>
+
+#include "{{ c_identifier }}/core.h"
+
+int main(void) {
+    int exit_code = EXIT_FAILURE;
+    {{ c_identifier }}_buffer_t *buf = {{ c_identifier }}_buffer_create(32U);
+    if (buf == NULL) {
+        goto cleanup;
+    }
+
+    static const uint8_t payload[] = {'o', 'k'};
+    if ({{ c_identifier }}_buffer_append(buf, payload, sizeof(payload)) != {{ c_identifier | upper }}_OK) {
+        goto cleanup;
+    }
+
+    char summary[64] = {0};
+    if ({{ c_identifier }}_format_summary(buf, summary, sizeof(summary)) != {{ c_identifier | upper }}_OK) {
+        goto cleanup;
+    }
+
+    if (puts(summary) == EOF) {
+        goto cleanup;
+    }
+
+    exit_code = EXIT_SUCCESS;
+
+cleanup:
+    {{ c_identifier }}_buffer_destroy(buf);
+    return exit_code;
+}

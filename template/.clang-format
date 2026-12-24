@@ -1,0 +1,26 @@
+# Deterministic ISO C formatting rules based on LLVM style.
+BasedOnStyle: LLVM
+Language: Cpp
+Standard: Latest
+IndentWidth: 4
+TabWidth: 4
+UseTab: Never
+ColumnLimit: 100
+BreakBeforeBraces: Attach
+PointerAlignment: Right
+AlignConsecutiveAssignments: None
+AlignConsecutiveDeclarations: None
+AllowShortFunctionsOnASingleLine: None
+AllowShortIfStatementsOnASingleLine: Never
+AllowShortLoopsOnASingleLine: false
+InsertBraces: true
+SortIncludes: CaseSensitive
+IncludeBlocks: Regroup
+IncludeCategories:
+  - Regex: '^<cmocka\.h>$'
+    Priority: 2
+  - Regex: '^<.*\.h>$'
+    Priority: 1
+  - Regex: '^".*"$'
+    Priority: 3
+ReflowComments: true

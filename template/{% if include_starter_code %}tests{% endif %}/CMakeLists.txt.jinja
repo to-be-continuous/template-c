@@ -1,0 +1,45 @@
+find_package(PkgConfig REQUIRED)
+pkg_check_modules(CMOCKA REQUIRED IMPORTED_TARGET cmocka)
+
+add_executable(test_core test_core.c)
+target_link_libraries(
+    test_core
+    PRIVATE
+        {% if project_type == 'library' %}{{ c_identifier }}::{{ c_identifier }}{% else %}{{ c_identifier }}::core{% endif %}
+        PkgConfig::CMOCKA
+        project_warnings
+        project_sanitizers
+        project_coverage
+)
+add_test(NAME test_core COMMAND test_core)
+
+if(NOT ENABLE_ASAN AND NOT ENABLE_TSAN)
+    add_executable(
+        test_core_oom
+        test_core_oom.c
+        "${CMAKE_SOURCE_DIR}/src/core.c"
+    )
+    target_include_directories(
+        test_core_oom
+        PRIVATE "${CMAKE_SOURCE_DIR}/include"
+    )
+    target_link_libraries(
+        test_core_oom
+        PRIVATE
+            PkgConfig::CMOCKA
+            project_warnings
+            project_sanitizers
+            project_coverage
+    )
+    target_link_options(test_core_oom PRIVATE -Wl,--wrap=malloc)
+    add_test(NAME test_core_oom COMMAND test_core_oom)
+endif()
+{% if project_type == 'executable' %}
+if(TARGET ${PROJECT_NAME})
+    add_test(NAME smoke_cli COMMAND $<TARGET_FILE:${PROJECT_NAME}>)
+    set_tests_properties(
+        smoke_cli
+        PROPERTIES PASS_REGULAR_EXPRESSION "len=2 cap=32"
+    )
+endif()
+{% endif -%}

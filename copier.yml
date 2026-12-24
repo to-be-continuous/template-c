@@ -1,0 +1,90 @@
+_subdirectory: template
+_templates_suffix: .jinja
+_answers_file: .copier-answers.c.yml
+
+project_type:
+  type: str
+  choices:
+    - executable
+    - library
+  default: executable
+  help: C project layout (executable or shared library)
+
+project_name:
+  type: str
+  help: Project name (lowercase, digits, hyphen, or underscore; matches template-base)
+  validator: "{% if not (project_name | regex_search('^[a-z][a-z0-9_-]*$')) %}Use only [a-z0-9_-] starting with a letter.{% endif %}"
+
+c_identifier:
+  type: str
+  default: "{{ project_name | replace('-', '_') }}"
+  help: C identifier prefix for headers, symbols, and CMake targets (snake_case)
+  validator: "{% if not (c_identifier | regex_search('^[a-z][a-z0-9_]*$')) %}Use only [a-z0-9_] starting with a letter.{% endif %}"
+
+project_description:
+  type: str
+  default: Strict modern C project
+  help: Short project description (CMakeLists.txt, README.md, flake.nix)
+
+author:
+  type: str
+  default: Pythonpoison48
+  help: Author or maintainer name
+
+license:
+  type: str
+  default: MIT
+  help: SPDX license identifier
+
+default_branch:
+  type: str
+  default: main
+  help: Default Git branch for CI rules
+
+c_standard:
+  type: str
+  choices:
+    - "23"
+    - "17"
+    - "11"
+  default: "23"
+  help: ISO C language standard (C23 default; C17/C11 for legacy or embedded targets)
+
+include_starter_code:
+  type: bool
+  default: true
+  help: Generate starter include/, src/, tests/, and fuzz/ files (set false when overlaying a child template)
+
+ci_provider:
+  type: str
+  choices:
+    - both
+    - github
+    - gitlab
+    - none
+  default: both
+  help: CI/CD platform configuration to generate
+
+binary_cache:
+  type: str
+  choices:
+    - cachix
+    - attic
+    - harmonia
+    - niks3
+    - none
+  default: cachix
+  help: External Nix binary cache configured in CI
+
+_message_after_copy: |
+  Strict C{{ c_standard }} harness ({{ project_type }}) initialized for {{ project_name }}.
+  Next steps:
+    1. If not already applied, overlay template-base first with:
+         lint_command="./scripts/verify-c.sh --lint"
+         test_command="./scripts/verify-c.sh --unit"
+    2. Initialize Git and generate flake.lock:
+         git init && git add . && nix flake update
+    3. Install Git hooks:
+         nix develop --command lefthook install
+    4. Run all quality gates:
+         nix develop --command ./scripts/verify-c.sh --all

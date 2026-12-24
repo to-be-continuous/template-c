@@ -1,0 +1,7 @@
+deep:c:
+  extends: .c-nix-base
+  stage: deep
+  needs:
+    - unit:c
+  script:
+    - nix develop --command ./scripts/verify-c.sh --deep

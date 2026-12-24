@@ -1,0 +1,40 @@
+name: C Hardening, SAST, OPA, and SBOM Security Scan
+
+on:
+  workflow_call: {}
+
+permissions: {}
+
+jobs:
+  security:
+    name: OpenSSF Hardening, Checksec OPA, Semgrep, Syft SBOM, and Trivy
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      security-events: write  # Upload Trivy SARIF report
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Setup Nix and C toolchain
+        uses: ./.github/actions/setup-nix-c
+
+      - name: Run strict C security gates
+        run: nix develop --command ./scripts/verify-c.sh --security
+
+      - name: Upload Trivy SARIF report
+        if: always() && hashFiles('trivy-c.sarif') != ''
+        uses: github/codeql-action/upload-sarif@85fbd84f16fa50e45d9220231f4d97196476e3bf  # codeql-bundle-v2.27.7
+        with:
+          sarif_file: trivy-c.sarif
+          category: trivy-c
+
+      - name: Upload CycloneDX SBOM artifact
+        if: always() && hashFiles('sbom-c.cdx.json') != ''
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
+        with:
+          name: c-sbom-cyclonedx
+          path: sbom-c.cdx.json
+          retention-days: 30

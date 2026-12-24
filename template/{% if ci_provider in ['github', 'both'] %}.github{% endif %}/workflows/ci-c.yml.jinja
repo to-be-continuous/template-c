@@ -1,0 +1,48 @@
+name: C CI
+
+on:
+  pull_request: {}
+  push:
+    branches:
+      - "{{ default_branch }}"
+  schedule:
+    - cron: "0 4 * * 1"
+  workflow_dispatch: {}
+
+permissions: {}
+
+concurrency:
+  group: {% raw %}${{ github.workflow }}-${{ github.ref }}{% endraw %}
+  cancel-in-progress: true
+
+jobs:
+  lint:
+    name: Static Analysis, Format, and Policy
+    permissions:
+      contents: read
+    uses: ./.github/workflows/lint-c.yml
+
+  unit:
+    name: Unit Tests, Coverage, and GCC Analyzer
+    needs:
+      - lint
+    permissions:
+      contents: read
+    uses: ./.github/workflows/unit-c.yml
+
+  security:
+    name: Hardening, Checksec OPA, Semgrep, SBOM, and Trivy
+    needs:
+      - lint
+    permissions:
+      contents: read
+      security-events: write  # Upload Trivy SARIF report
+    uses: ./.github/workflows/security-c.yml
+
+  deep:
+    name: Sanitizers, Valgrind, Fuzzing, and ABI
+    needs:
+      - unit
+    permissions:
+      contents: read
+    uses: ./.github/workflows/deep-c.yml
