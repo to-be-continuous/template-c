@@ -1,56 +1,68 @@
 {
-  perSystem = { lib, pkgs, ... }: {
-    treefmt = {
-      programs.clang-format = {
-        enable = true;
-        package = pkgs.clang-tools;
+  perSystem =
+    { lib, pkgs, ... }:
+    let
+      # Work around nixpkgs-unstable python3.14-nox check failure in gcovr nativeCheckInputs.
+      gcovrPkg =
+        if pkgs.gcovr ? overridePythonAttrs then
+          pkgs.gcovr.overridePythonAttrs (_: {
+            doCheck = false;
+          })
+        else
+          pkgs.gcovr;
+    in
+    {
+      treefmt = {
+        programs.clang-format = {
+          enable = true;
+          package = pkgs.clang-tools;
+        };
+
+        settings.formatter.gersemi = {
+          command = "${pkgs.gersemi}/bin/gersemi";
+          options = [ "--in-place" ];
+          includes = [
+            "CMakeLists.txt"
+            "**/CMakeLists.txt"
+            "*.cmake"
+            "**/*.cmake"
+          ];
+        };
       };
 
-      settings.formatter.gersemi = {
-        command = "${pkgs.gersemi}/bin/gersemi";
-        options = [ "--in-place" ];
-        includes = [
-          "CMakeLists.txt"
-          "**/CMakeLists.txt"
-          "*.cmake"
-          "**/*.cmake"
+      harness = {
+        mkShell = lib.mkDefault pkgs.mkShellNoCC;
+        hardeningDisable = [ "fortify" ];
+
+        packages = [
+          pkgs.clang-tools
+          pkgs.llvmPackages_21.clang
+          pkgs.gcc15
+          pkgs.cmake
+          pkgs.ninja
+          pkgs.pkgconf
+          pkgs.gersemi
+          pkgs.cppcheck
+          pkgs.cmocka
+          gcovrPkg
+          pkgs.python3Packages.lizard
+          pkgs.valgrind
+          pkgs.checksec
+          pkgs.libabigail
+          pkgs.syft
+          pkgs.cbmc
         ];
+
+        env = {
+          CMAKE_GENERATOR = "Ninja";
+        };
+
+        shellHook = ''
+          unset C_INCLUDE_PATH CPLUS_INCLUDE_PATH OBJC_INCLUDE_PATH OBJCPLUS_INCLUDE_PATH LIBRARY_PATH
+          case "''${CMAKE_PREFIX_PATH:-}" in
+            *guix* | */usr* | */opt*) unset CMAKE_PREFIX_PATH ;;
+          esac
+        '';
       };
     };
-
-    harness = {
-      mkShell = lib.mkDefault pkgs.mkShellNoCC;
-      hardeningDisable = [ "fortify" ];
-
-      packages = [
-        pkgs.clang-tools
-        pkgs.llvmPackages_21.clang
-        pkgs.gcc15
-        pkgs.cmake
-        pkgs.ninja
-        pkgs.pkgconf
-        pkgs.gersemi
-        pkgs.cppcheck
-        pkgs.cmocka
-        pkgs.gcovr
-        pkgs.python3Packages.lizard
-        pkgs.valgrind
-        pkgs.checksec
-        pkgs.libabigail
-        pkgs.syft
-        pkgs.cbmc
-      ];
-
-      env = {
-        CMAKE_GENERATOR = "Ninja";
-      };
-
-      shellHook = ''
-        unset C_INCLUDE_PATH CPLUS_INCLUDE_PATH OBJC_INCLUDE_PATH OBJCPLUS_INCLUDE_PATH LIBRARY_PATH
-        case "''${CMAKE_PREFIX_PATH:-}" in
-          *guix* | */usr* | */opt*) unset CMAKE_PREFIX_PATH ;;
-        esac
-      '';
-    };
-  };
 }
