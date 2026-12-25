@@ -1,47 +1,47 @@
-# Plan d'implémentation — `template-c`
+# Implementation Plan — `template-c`
 
-> Basé sur l'état de l'art [docs/STATE_OF_THE_ART.md](docs/STATE_OF_THE_ART.md), sur le socle de *harness engineering* (`template-base`) et sur les conventions établies par `template-ansible` et `nix-template`.
+> This plan uses the state-of-the-art analysis in [docs/STATE_OF_THE_ART.md](docs/STATE_OF_THE_ART.md), the harness engineering base (`template-base`), and the conventions from `template-ansible` and `nix-template`.
 
-## 1. Objectif et contrat d'héritage (3 couches)
+## 1. Goal and Inheritance Contract (3 Layers)
 
-`template-c` est un template Copier strict pour tout projet **C moderne (C23 par défaut, C17/C11 en option)** (`executable` ou `library`) :
+`template-c` is a strict Copier template for modern C projects (**C23 by default**, with **C17** and **C11** as options). It supports `executable` and `library` projects:
 
-- **Hérite de `template-base`** par superposition Copier sans submodule et avec **zéro conflit de fichiers** (ne touche jamais `AGENTS.md`, `.gitignore`, `.githooks/*`, `lefthook.yml`, `scripts/verify.sh`, `.copier-answers.yml`).
-- **Est héritable par des templates spécialisés** (`template-embedded-c`, `template-ebpf-c`, `template-posix-c`, etc.) via des points d'extension additifs dédiés.
+- **Inherits from `template-base`**: It overlays `template-base` with Copier, without Git submodules and with **zero file conflicts**. It never changes `AGENTS.md`, `.gitignore`, `.githooks/*`, `lefthook.yml`, `scripts/verify.sh`, or `.copier-answers.yml`.
+- **Supports specialized child templates**: Child templates (for example, `template-embedded-c`, `template-ebpf-c`, and `template-posix-c`) extend it through additive extension points.
 
-| Couche | Fichier de réponses Copier | Rôle |
+| Layer | Copier Answers File | Role |
 |---|---|---|
-| 1. `template-base` | `.copier-answers.yml` | Harness générique (AGENTS, hooks, worktrees, `verify.sh`) |
-| 2. `template-c` | `.copier-answers.c.yml` | Chaîne CMake/Ninja, Nix `flake-parts`, Clang/GCC, sanitizers, SAST, fuzzing |
-| 3. `template-<techno>-c` | `.copier-answers.<techno>-c.yml` | Extensions domaine (ex. cross-toolchain embarqué, eBPF, Unity, politiques dédiées) |
+| 1. `template-base` | `.copier-answers.yml` | Generic harness (AGENTS, hooks, worktrees, `verify.sh`) |
+| 2. `template-c` | `.copier-answers.c.yml` | CMake/Ninja toolchain, Nix `flake-parts`, Clang/GCC, sanitizers, SAST, fuzzing |
+| 3. `template-<techno>-c` | `.copier-answers.<techno>-c.yml` | Domain extensions (for example, embedded cross-toolchain, eBPF, Unity, domain policies) |
 
-### Mécanismes d'héritabilité garantis
-1. **Nix `flake-parts` modulaire (`nix/parts/`)** : `flake.nix` importe automatiquement tous les fichiers `nix/parts/*.nix` par ordre lexicographique (`00-harness.nix`, `10-c.nix`, puis `20-<techno>.nix` fourni par un enfant). `00-harness.nix` expose `perSystem.harness.{mkShell,packages,nativeBuildInputs,buildInputs,env,shellHook,hardeningDisable}`.
-2. **`CMakePresets.json` composable** : `template-c` gère `cmake/presets/c-base.json` (presets cachés et publics `clang-*`, `gcc-*`). `CMakePresets.json` à la racine l'inclut via `"include": ["cmake/presets/c-base.json"]` afin qu'un enfant puisse ajouter ses propres presets (ex. cross-compilation) par `"inherits"`.
-3. **Cibles CMake `INTERFACE` réutilisables** : `cmake/CompilerWarnings.cmake`, `cmake/Hardening.cmake`, `cmake/Sanitizers.cmake`, `cmake/Coverage.cmake`.
-4. **Hooks de vérification additifs (`scripts/verify.d/`)** : `scripts/verify-c.sh` exécute ses propres portes puis chaque script exécutable dans `scripts/verify.d/{lint,unit,security,deep}/*.sh`.
-5. **Politiques & SAST extensibles (`policy/`)** : `conftest` charge récursivement `policy/*.rego`, `semgrep` charge tous les fichiers `policy/semgrep-*.yml`.
-6. **Règles agent & ignore sans collision** : `.agents/stack-c.md` (coexiste avec `.agents/stack-<techno>.md`) et `.gitignore.d/10-c.ignore` (synchronisé idempotemment dans `.git/info/exclude` par `shellHook`).
-7. **Option `include_starter_code`** (`bool`, défaut `true`) : permet à un template enfant de désactiver le code d'exemple (`src/`, `include/`, `tests/`, `fuzz/`) pour poser son propre squelette applicatif sans écrasement.
+### Core Inheritance Mechanisms
+1. **Modular Nix `flake-parts` (`nix/parts/`)**: `flake.nix` imports all `nix/parts/*.nix` files in lexicographical order (`00-harness.nix`, `10-c.nix`, then `20-<techno>.nix` from a child template). `00-harness.nix` defines `perSystem.harness.{mkShell,packages,nativeBuildInputs,buildInputs,env,shellHook,hardeningDisable}`.
+2. **Composable `CMakePresets.json`**: `template-c` controls `cmake/presets/c-base.json` (hidden and public `clang-*` and `gcc-*` presets). The root `CMakePresets.json` includes it with `"include": ["cmake/presets/c-base.json"]`. A child template can add its own presets (for example, cross-compilation) with `"inherits"`.
+3. **Reusable CMake `INTERFACE` targets**: `cmake/CompilerWarnings.cmake`, `cmake/Hardening.cmake`, `cmake/Sanitizers.cmake`, and `cmake/Coverage.cmake`.
+4. **Additive verification hooks (`scripts/verify.d/`)**: `scripts/verify-c.sh` runs its own gates, then runs each executable script in `scripts/verify.d/{lint,unit,security,deep}/*.sh`.
+5. **Extensible policies and SAST (`policy/`)**: `conftest` loads `policy/*.rego` recursively, and `semgrep` loads all `policy/semgrep-*.yml` files.
+6. **Conflict-free agent rules and ignore files**: `.agents/stack-c.md` works alongside `.agents/stack-<techno>.md`. `shellHook` updates `.git/info/exclude` from `.gitignore.d/10-c.ignore` without duplicates.
+7. **`include_starter_code` option** (`bool`, default `true`): A child template can exclude the starter code (`src/`, `include/`, `tests/`, `fuzz/`). It can then add its own project skeleton without overwriting files.
 
-## 2. Variables Copier (`copier.yml`)
+## 2. Copier Variables (`copier.yml`)
 
 - `_subdirectory: template`
 - `_templates_suffix: .jinja`
 - `_answers_file: .copier-answers.c.yml`
-- `project_type`: `executable` | `library` (défaut `executable`)
-- `project_name`: `str` validé `^[a-z][a-z0-9_-]*$`
-- `c_identifier`: dérivé/validé `^[a-z][a-z0-9_]*$` (préfixe C/include/cible CMake)
+- `project_type`: `executable` | `library` (default `executable`)
+- `project_name`: `str`, checked against `^[a-z][a-z0-9_-]*$`
+- `c_identifier`: derived and checked against `^[a-z][a-z0-9_]*$` (C prefix, include directory, and CMake target name)
 - `project_description`: `str`
-- `author`: `str` (défaut `Pythonpoison48`)
-- `license`: `str` (défaut `MIT`)
-- `default_branch`: `str` (défaut `main`)
-- `c_standard`: `"23"` | `"17"` | `"11"` (défaut `"23"`)
-- `include_starter_code`: `bool` (défaut `true`)
-- `ci_provider`: `both` | `github` | `gitlab` | `none` (défaut `both`)
-- `binary_cache`: `cachix` | `attic` | `harmonia` | `niks3` | `none` (défaut `cachix`)
+- `author`: `str` (default `Pythonpoison48`)
+- `license`: `str` (default `MIT`)
+- `default_branch`: `str` (default `main`)
+- `c_standard`: `"23"` | `"17"` | `"11"` (default `"23"`)
+- `include_starter_code`: `bool` (default `true`)
+- `ci_provider`: `both` | `github` | `gitlab` | `none` (default `both`)
+- `binary_cache`: `cachix` | `attic` | `harmonia` | `niks3` | `none` (default `cachix`)
 
-## 3. Arborescence du dépôt et des fichiers générés
+## 3. Repository Tree and Generated Files
 
 ```text
 template-c/
@@ -77,18 +77,18 @@ template-c/
     │   ├── Coverage.cmake
     │   ├── Hardening.cmake
     │   ├── SanitizerOptions.cmake
-    │   ├── pkgconfig.pc.in.jinja          (si project_type == library)
+    │   ├── pkgconfig.pc.in.jinja          (if project_type == library)
     │   └── presets/c-base.json.jinja
-    ├── include/{{ c_identifier }}/core.h.jinja   (si include_starter_code)
+    ├── include/{{ c_identifier }}/core.h.jinja   (if include_starter_code)
     ├── src/
-    │   ├── core.c.jinja                          (si include_starter_code)
-    │   └── main.c.jinja                          (si include_starter_code && executable)
+    │   ├── core.c.jinja                          (if include_starter_code)
+    │   └── main.c.jinja                          (if include_starter_code && executable)
     ├── tests/
-    │   ├── CMakeLists.txt.jinja                  (si include_starter_code)
-    │   └── test_core.c.jinja                     (si include_starter_code, CMocka + --wrap)
+    │   ├── CMakeLists.txt.jinja                  (if include_starter_code)
+    │   └── test_core.c.jinja                     (if include_starter_code, CMocka + --wrap)
     ├── fuzz/
-    │   ├── CMakeLists.txt.jinja                  (si include_starter_code)
-    │   └── fuzz_core.c.jinja                     (si include_starter_code, libFuzzer)
+    │   ├── CMakeLists.txt.jinja                  (if include_starter_code)
+    │   └── fuzz_core.c.jinja                     (if include_starter_code, libFuzzer)
     ├── policy/
     │   ├── c.rego.jinja
     │   └── semgrep-c.yml
@@ -96,51 +96,51 @@ template-c/
     │   ├── check-nixf.sh
     │   ├── verify-c.sh.jinja
     │   └── verify.d/{lint,unit,security,deep}/.gitkeep
-    ├── .github/                                  (si ci_provider in [github, both])
+    ├── .github/                                  (if ci_provider in [github, both])
     │   ├── zizmor.yml
     │   ├── actions/setup-nix-c/action.yml.jinja
     │   └── workflows/{ci,lint,unit,security,deep}-c.yml.jinja
-    └── .gitlab-ci.yml + .gitlab/ci/c-*.yml       (si ci_provider in [gitlab, both])
+    └── .gitlab-ci.yml + .gitlab/ci/c-*.yml       (if ci_provider in [gitlab, both])
 ```
 
-## 4. Couches de *quality gates* (`./scripts/verify-c.sh`)
+## 4. Quality Gate Layers (`./scripts/verify-c.sh`)
 
-Toutes les portes respectent la **règle du succès silencieux** (`PASS [label]` / `FAIL [label]` + diagnostic) et `NIX_ABORT_ON_WARN=true`.
+All gates follow the **silent-on-success rule** (`PASS [label]`, or `FAIL [label]` with diagnostic output) and set `NIX_ABORT_ON_WARN=true`.
 
-1. **`--lint`** (boucle rapide locale / pre-commit / CI) :
-   - Socle Nix/Shell/YAML/CI : `nix fmt -- --fail-on-change` (`nixfmt --strict`, `shfmt`, `taplo`, `clang-format`, `gersemi`), `statix check .`, `deadnix --fail .`, `scripts/check-nixf.sh`, `flake-checker --fail-mode`, `shellcheck --severity=style`, `yamllint -s .`, `betterleaks dir . --redact`, validation CI (`check-jsonschema --builtin-schema gitlab-ci`, `actionlint`, `zizmor --persona=pedantic`).
-   - Statique C : génération `build/clang-debug/compile_commands.json`, `clang-tidy` (`WarningsAsErrors: '*'`), `cppcheck --project=build/clang-debug/compile_commands.json --enable=warning,style,performance,portability --error-exitcode=1`, `lizard -l c -C 15` (complexité cyclomatique), plus hooks `scripts/verify.d/lint/*.sh`.
-2. **`--unit`** (tests unitaires, couverture et analyseur GCC) :
-   - Build & `ctest` sous preset `clang-debug` (`CMocka`, incluant tests unitaires + mock/OOM).
-   - Build & `ctest` sous preset `gcc-coverage` + `gcovr` (seuil ligne ≥ 80 %, branche ≥ 70 % sur `src/`).
-   - Build sous preset `gcc-analyzer` (`-fanalyzer -Werror` dans `build/gcc-analyzer` isolé de `compile_commands.json` Clang).
-   - Hooks `scripts/verify.d/unit/*.sh`.
-3. **`--security`** (SAST, durcissement ELF, OPA, SBOM & CVE) :
-   - Build durci OpenSSF (`gcc-release-hardened` : `-U_FORTIFY_SOURCE -D_FORTIFY_SOURCE=3`, `-fstack-protector-strong`, `-fstack-clash-protection`, `-ftrivial-auto-var-init=zero`, `-fstrict-flex-arrays=3`, `-fPIE -pie`, `-Wl,-z,relro,-z,now,-z,noexecstack`).
-   - Audit ELF via `checksec --format=json --file=...` validé par `conftest test --policy policy` (vérifie Full RELRO, NX, PIE, Canary).
-   - `semgrep` sur tous les `policy/semgrep-*.yml` (API bannies `gets`, `strcpy`, `sprintf`, `strcat`, `scanf %s`, `system`).
-   - `conftest test --policy policy` sur `CMakePresets.json` et résultats `checksec`.
-   - `syft dir:. -o cyclonedx-json=sbom-c.cdx.json` + `trivy fs` (vulnérabilités, secrets, misconfig).
-   - Hooks `scripts/verify.d/security/*.sh`.
-4. **`--deep`** (alias `--sanitizers` / `--fuzz` / `--abi`) :
-   - Preset `clang-asan-ubsan` (`-fsanitize=address,undefined -fno-sanitize-recover=all`, `ASAN_OPTIONS=detect_leaks=1:strict_string_checks=1`, `UBSAN_OPTIONS=print_stacktrace=1:halt_on_error=1`).
-   - Preset `clang-tsan` (`-fsanitize=thread`).
-   - `valgrind --leak-check=full --error-exitcode=1` sur les tests du preset `clang-debug` (détection lectures non initialisées).
-   - Smoke fuzzing `libFuzzer` (`-max_total_time=10` sur `fuzz_core`).
-   - Si `project_type == library` : génération baseline ABI avec `abidw` (`libabigail`).
-   - Hooks `scripts/verify.d/deep/*.sh`.
-5. **`--all`** : exécute `--lint`, `--unit`, `--security`, `--deep`.
+1. **`--lint`** (fast local loop, pre-commit, and CI):
+   - Nix, shell, YAML, and CI checks: `nix fmt -- --fail-on-change` (`nixfmt --strict`, `shfmt`, `taplo`, `clang-format`, `gersemi`), `statix check .`, `deadnix --fail .`, `scripts/check-nixf.sh`, `flake-checker --fail-mode`, `shellcheck --severity=style`, `yamllint -s .`, `betterleaks dir . --redact`, and CI checks (`check-jsonschema --builtin-schema gitlab-ci`, `actionlint`, `zizmor --persona=pedantic`).
+   - C static checks: produce `build/clang-debug/compile_commands.json`, then run `clang-tidy` (`WarningsAsErrors: '*'`), `cppcheck --project=build/clang-debug/compile_commands.json --enable=warning,style,performance,portability --error-exitcode=1`, `lizard -l c -C 15` (cyclomatic complexity), and hooks in `scripts/verify.d/lint/*.sh`.
+2. **`--unit`** (unit tests, coverage, and GCC analyzer):
+   - Build and run `ctest` with the `clang-debug` preset (`CMocka`, including unit tests and mock/OOM tests).
+   - Build and run `ctest` with the `gcc-coverage` preset and `gcovr` (line coverage >= 80% and branch coverage >= 70% on `src/`).
+   - Build with the `gcc-analyzer` preset (`-fanalyzer -Werror` in `build/gcc-analyzer`, separate from Clang `compile_commands.json`).
+   - Run hooks in `scripts/verify.d/unit/*.sh`.
+3. **`--security`** (SAST, ELF hardening, OPA, SBOM, and CVEs):
+   - Build the OpenSSF hardened preset (`gcc-release-hardened`: `-U_FORTIFY_SOURCE -D_FORTIFY_SOURCE=3`, `-fstack-protector-strong`, `-fstack-clash-protection`, `-ftrivial-auto-var-init=zero`, `-fstrict-flex-arrays=3`, `-fPIE -pie`, `-Wl,-z,relro,-z,now,-z,noexecstack`).
+   - Audit ELF binaries with `checksec --format=json --file=...` and check them with `conftest test --policy policy` (checks Full RELRO, NX, PIE, and Canary).
+   - Run `semgrep` with all `policy/semgrep-*.yml` files (bans unsafe APIs: `gets`, `strcpy`, `sprintf`, `strcat`, `scanf %s`, and `system`).
+   - Run `conftest test --policy policy` on `CMakePresets.json` and `checksec` results.
+   - Run `syft dir:. -o cyclonedx-json=sbom-c.cdx.json` and `trivy fs` (checks vulnerabilities, secrets, and misconfigurations).
+   - Run hooks in `scripts/verify.d/security/*.sh`.
+4. **`--deep`** (aliases: `--sanitizers`, `--fuzz`, `--abi`):
+   - Run the `clang-asan-ubsan` preset (`-fsanitize=address,undefined -fno-sanitize-recover=all`, `ASAN_OPTIONS=detect_leaks=1:strict_string_checks=1`, `UBSAN_OPTIONS=print_stacktrace=1:halt_on_error=1`).
+   - Run the `clang-tsan` preset (`-fsanitize=thread`).
+   - Run `valgrind --leak-check=full --error-exitcode=1` on tests from the `clang-debug` preset to detect uninitialized reads.
+   - Run `libFuzzer` smoke fuzzing (`-max_total_time=10` on `fuzz_core`).
+   - If `project_type == library`, create an ABI baseline with `abidw` (`libabigail`).
+   - Run hooks in `scripts/verify.d/deep/*.sh`.
+5. **`--all`**: Runs `--lint`, `--unit`, `--security`, and `--deep`.
 
-## 5. Paquets Nix vérifiés (`nixos-unstable`)
+## 5. Verified Nix Packages (`nixos-unstable`)
 
-- `00-harness.nix` : `actionlint`, `betterleaks`, `check-jsonschema`, `conftest`, `deadnix`, `flake-checker`, `jq`, `lefthook`, `nixf`, `nixfmt`, `semgrep`, `shellcheck`, `shfmt`, `statix`, `taplo`, `trivy`, `yamllint`, `zizmor`.
-- `10-c.nix` : `cmake`, `ninja`, `pkgconf`, `gcc15`, `llvmPackages_21.clang`, `clang-tools`, `gersemi`, `cppcheck`, `cmocka`, `gcovr`, `python3Packages.lizard`, `valgrind`, `checksec`, `libabigail`, `syft`, `cbmc` — avec `harness.hardeningDisable = [ "fortify" ];` dans le `devShell` pour préserver les builds `-O0` et ASan.
-- `treefmt` : `programs.nixfmt` (`strict = true`), `programs.shfmt`, `programs.taplo`, `programs.clang-format`, `settings.formatter.gersemi`.
+- `00-harness.nix`: `actionlint`, `betterleaks`, `check-jsonschema`, `conftest`, `deadnix`, `flake-checker`, `jq`, `lefthook`, `nixf`, `nixfmt`, `semgrep`, `shellcheck`, `shfmt`, `statix`, `taplo`, `trivy`, `yamllint`, `zizmor`.
+- `10-c.nix`: `cmake`, `ninja`, `pkgconf`, `gcc15`, `llvmPackages_21.clang`, `clang-tools`, `gersemi`, `cppcheck`, `cmocka`, `gcovr`, `python3Packages.lizard`, `valgrind`, `checksec`, `libabigail`, `syft`, `cbmc`. It sets `harness.hardeningDisable = [ "fortify" ];` in the `devShell` to keep `-O0` and ASan builds working.
+- `treefmt`: `programs.nixfmt` (`strict = true`), `programs.shfmt`, `programs.taplo`, `programs.clang-format`, `settings.formatter.gersemi`.
 
-## 6. Plan de tests et validation (`tests/test_template.py`)
+## 6. Test and Verification Plan (`tests/test_template.py`)
 
-1. Rendu `executable` (`ci_provider=both`, `c_standard=23`) et vérification complète de l'arborescence.
-2. Rendu `library` (`ci_provider=none`, `c_standard=17`) et vérification de `pkgconfig.pc.in`, `include/`, absence de `src/main.c` et des dossiers CI.
-3. Rendu `include_starter_code=false` et vérification de l'absence des fichiers starter.
-4. **Test de superposition 2 couches** : `template-base` + `template-c` sans conflit, `.copier-answers.yml` et `.copier-answers.c.yml` présents.
-5. **Test d'héritage 3 couches** : ajout simulé d'un enfant (`nix/parts/20-embedded.nix`, `scripts/verify.d/lint/50-embedded.sh`, `policy/embedded.rego`, `.agents/stack-embedded.md`, `.gitignore.d/20-embedded.ignore`) + validation réelle via `nix flake update`, `nix flake check`, `./scripts/verify-c.sh --lint`, `--unit`, `--security`, `--deep`.
+1. Render an `executable` project (`ci_provider=both`, `c_standard=23`) and check the full file tree.
+2. Render a `library` project (`ci_provider=none`, `c_standard=17`). Check that `pkgconfig.pc.in` and `include/` exist, and that `src/main.c` and CI directories do not exist.
+3. Render with `include_starter_code=false` and check that starter files do not exist.
+4. **Two-layer overlay test**: Apply `template-base` and `template-c` with zero conflicts. Check that both `.copier-answers.yml` and `.copier-answers.c.yml` exist.
+5. **Three-layer inheritance test**: Add a sample child layer (`nix/parts/20-embedded.nix`, `scripts/verify.d/lint/50-embedded.sh`, `policy/embedded.rego`, `.agents/stack-embedded.md`, `.gitignore.d/20-embedded.ignore`). Verify the result with `nix flake update`, `nix flake check`, and `./scripts/verify-c.sh --lint`, `--unit`, `--security`, and `--deep`.

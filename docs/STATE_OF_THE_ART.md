@@ -1,532 +1,532 @@
-# État de l'art 2025–2026 — Langage C (C11/C17/C23) et Architecture de Harness Héritable (`template-c`)
+# State of the Art 2025-2026 — C Language (C11/C17/C23) and Inheritable Harness Architecture (`template-c`)
 
-> **Portée du document** : Analyse technique de référence (2025–2026) pour concevoir un template Copier strict et héritable (`template-c`), superposé à `template-base` et extensible par des templates enfants spécialisés (`template-embedded-c`, `template-ebpf-c`, `template-kernel-c`).
+> **Document scope**: Technical reference analysis (2025-2026) to design a strict, inheritable Copier template (`template-c`). It overlays `template-base` and supports specialized child templates (`template-embedded-c`, `template-ebpf-c`, `template-kernel-c`).
 >
-> **Périmètre cible** : Systèmes modernes, bibliothèques C (statiques et partagées) et applications CLI en C11, C17 et C23.
+> **Target scope**: Modern systems, static and shared C libraries, and CLI applications in C11, C17, and C23.
 >
-> **Conventions** : Ce rapport distingue explicitement les **outils CLI open-source prêts pour la production** (vérifiés sur Nixpkgs ou builds standards) des **outils commerciaux, d'entreprise ou de recherche académique**.
+> **Conventions**: This report separates **production-ready open-source CLI tools** (verified in Nixpkgs or standard builds) from **commercial, enterprise, and academic research tools**.
 
 ---
 
-## 1. Synthèse exécutive
+## 1. Executive Summary
 
-En 2025–2026, l'écosystème C ne repose plus sur la seule discipline manuelle du développeur. La pression réglementaire (EU Cyber Resilience Act, recommandations CISA/NSA/Maison-Blanche sur la sûreté mémoire) et l'essor des agents IA de génération de code imposent une **défense en profondeur automatisée** : compilateurs modernes en mode strict, analyseurs statiques complémentaires, durcissement binaire systématique, sanitizers, fuzzing continu et vérification formelle ciblée.
+In 2025-2026, the C ecosystem no longer relies only on manual developer discipline. Regulations (the EU Cyber Resilience Act and CISA/NSA/White House memory-safety guidance) and AI code-generation agents require **automated defense in depth**. This defense combines strict modern compilers, complementary static analyzers, binary hardening, sanitizers, continuous fuzzing, and targeted formal verification.
 
-### Maturité par discipline (2025–2026)
+### Maturity by Discipline (2025-2026)
 
-| Discipline | Maturité open-source | Disponibilité Nixpkgs | Niveau d'automatisation IA | Constat clé 2025–2026 |
+| Discipline | Open-Source Maturity | Nixpkgs Availability | AI Automation Level | Key Finding (2025-2026) |
 | :--- | :--- | :--- | :--- | :--- |
-| **Build & reproductibilité** | Très élevée | Complète | Élevé (`CMakePresets.json` v10) | CMake 3.31/4.0 + Ninja + Nix dominent les architectures héritables. |
-| **Compilateurs & linting** | Très élevée | Complète | Très élevé | Dualité GCC 15/16 + Clang 20/21 ; `clang-tidy` reste le socle sémantique. |
-| **Analyse statique avancée** | Élevée | Très bonne | Élevé (SARIF unifié) | `cppcheck` 2.16+ et GCC 15+ émettent du SARIF natif ; `CodeChecker` unifie l'agrégation. |
-| **Sécurité SAST & Hardening** | Élevée (Hardening) / Moyenne (SAST C) | Très bonne | Élevé | Guide OpenSSF (`_FORTIFY_SOURCE=3`, `fstrict-flex-arrays=3`) mature ; Semgrep reste limité en C pur. |
-| **Dynamique, Tests & Couverture** | Très élevée | Complète | Très élevé | ASan/UBSan/TSan + `CMocka` + MC/DC natif (GCC 14+ / Clang 18+ / `gcovr` 8+). |
-| **Fuzzing & Mutation** | Élevée (Fuzzing) / Moyenne (Mutation) | Partielle | Élevé (Fuzz) / Moyen (Mutation) | `libFuzzer` (interface) + `AFL++` (moteur) ; `Mull` absent de Nixpkgs amont. |
-| **Vérification formelle** | Élevée (ciblée) | Bonne (`frama-c`, `cbmc`, `klee`) | Moyen (coût de spécification) | `CBMC` 6.x et `Frama-C` 32–34 prouvent les parseurs critiques ; `Fil-C` et `-fbounds-safety` progressent vite. |
-| **Supply Chain & SBOM** | Moyenne | Complète (`syft`, `trivy`) | Élevé via Nix | Le C n'a pas de lockfile standard ; Nix comble ce vide pour le CRA. |
+| **Build & Reproducibility** | Very high | Full | High (`CMakePresets.json` v10) | CMake 3.31/4.0 + Ninja + Nix lead inheritable architectures. |
+| **Compilers & Linting** | Very high | Full | Very high | Dual GCC 15/16 + Clang 20/21 setup; `clang-tidy` stays the semantic core. |
+| **Advanced Static Analysis** | High | Very good | High (unified SARIF) | `cppcheck` 2.16+ and GCC 15+ output native SARIF; `CodeChecker` unifies aggregation. |
+| **SAST Security & Hardening** | High (Hardening) / Medium (C SAST) | Very good | High | OpenSSF guide (`_FORTIFY_SOURCE=3`, `fstrict-flex-arrays=3`) is mature; Semgrep is limited in pure C. |
+| **Dynamic Analysis, Tests & Coverage** | Very high | Full | Very high | ASan/UBSan/TSan + `CMocka` + native MC/DC (GCC 14+ / Clang 18+ / `gcovr` 8+). |
+| **Fuzzing & Mutation** | High (Fuzzing) / Medium (Mutation) | Partial | High (Fuzz) / Medium (Mutation) | `libFuzzer` (interface) + `AFL++` (engine); `Mull` is missing from upstream Nixpkgs. |
+| **Formal Verification** | High (targeted) | Good (`frama-c`, `cbmc`, `klee`) | Medium (specification cost) | `CBMC` 6.x and `Frama-C` 32-34 prove critical parsers; `Fil-C` and `-fbounds-safety` move fast. |
+| **Supply Chain & SBOM** | Medium | Full (`syft`, `trivy`) | High with Nix | C has no standard lockfile; Nix fills this gap for EU CRA compliance. |
 
-### Ruptures structurantes 2025–2026
+### Key Shifts in 2025-2026
 
-1. **Bascule vers C23 (ISO/IEC 9899:2024)** :
-   - **GCC 15** (2025) fixe le standard par défaut à `-std=gnu23`. **GCC 16** (2026) étend `_BitInt(N)` à RISC-V, ARM, S/390 et LoongArch et généralise l'attribut `counted_by` aux pointeurs de tableaux dynamiques dans les structures.
-   - **Clang 19 à 22** fournit un support complet de C23 (`nullptr`, `constexpr` pour objets, `typeof` / `typeof_unqual`, `_BitInt(N)`, `#embed`, `<stdckdint.h>`, mots-clés natifs `bool`/`true`/`false`, et `void f()` équivalent strict à `void f(void)`).
-   - **Impact template** : `template-c` adopte **C23 par défaut** (configurable en `c17` ou `c11` pour les cibles enfants embarquées anciennes).
-2. **Montée en puissance de `-fanalyzer` et du SARIF natif** :
-   - **GCC 15/16** ajoute la sortie multi-flux `-fdiagnostics-add-output=sarif`, qui produit des rapports SARIF sans perdre la sortie texte console.
-   - **Cppcheck 2.16–2.19** intègre `--output-format=sarif` nativement et le niveau `--check-level=reduced|normal|exhaustive`.
-   - **LLVM 20–22** stabilise progressivement l'export SARIF de `clang-tidy` (`-sarif-export`), complété par `CodeChecker` 6.25/6.26.
-3. **Durcissement compilateur de nouvelle génération (OpenSSF)** :
-   - Généralisation de `-U_FORTIFY_SOURCE -D_FORTIFY_SOURCE=3`, `-fstrict-flex-arrays=3`, `-ftrivial-auto-var-init=zero`, de l'attribut `counted_by` (partagé entre Linux, GCC 15/16 et Clang), de `-fhardened` (GCC 14+) et de l'intégration progressive de **`-fbounds-safety`** dans LLVM amont.
-   - Protection matérielle du flot de contrôle : `-fcf-protection=full` (Intel CET sur x86_64), `-mbranch-protection=standard` (PAC/BTI sur AArch64), Clang CFI (`-fsanitize=cfi`) et ShadowCallStack.
-4. **Couverture MC/DC accessible en open-source** :
-   - **GCC 14+** (`-fcondition-coverage`) et **Clang 18+** (`-fcoverage-mcdc`) démocratisent la couverture MC/DC, exploitée directement par **`gcovr` 8+** (`--fail-under-condition`) et `llvm-cov --show-mcdc`.
-5. **Exigences SBOM et conformité EU CRA (2024–2027)** :
-   - Les produits intégrant du code C doivent produire un SBOM exploitable (CycloneDX), prouver le durcissement binaire et suivre les vulnérabilités (CVE) de bout en bout.
-6. **Impératif du Harness Engineering pour les agents IA** :
-   - Les benchmarks 2025–2026 (`CyberSecEval 4`, `SecVulEval`, `CWEval`, `LLM-CSEC`) confirment que **12 % à 65 %** du code C généré par des LLM contient des failles (CWE-120, CWE-190, CWE-416, CWE-476). Les consignes textuelles ne suffisent pas : seule une chaîne de portes déterministes (silencieuses en cas de succès, concises en cas d'échec) rend un agent fiable en C.
-
----
-
-## 2. Taxonomie détaillée (8 catégories)
-
-### Catégorie 1 — Build systems, gestion des dépendances, reproductibilité Nix et formatage
-
-#### Comparaison des systèmes de build (CMake vs Meson vs Ninja)
-
-- **CMake (3.31 / 4.0) + Ninja + `CMakePresets.json` (v8/v9/v10)** :
-  - *CMake 3.31* introduit le support de `$comment` (Presets v10), une cible `codegen` dédiée et la vérification TLS par défaut.
-  - *CMake 4.0* supprime la compatibilité avec les politiques antérieures à CMake 3.5 et impose des `CMakeLists.txt` modernes propres.
-  - *`CMakePresets.json` v8–v10* offre `$schema` (v8), l'expansion de macros dans `include` (v9), `$comment` (v10), ainsi que l'héritage multiple (`inherits`) et l'inclusion modulaire de fichiers (`include`).
-  - **Ninja** sert de générateur unique pour des builds incrémentaux rapides et une génération native de `compile_commands.json` (`CMAKE_EXPORT_COMPILE_COMMANDS=ON`).
-- **Meson (1.7 / 1.8) + Ninja** :
-  - Syntaxe déclarative plus lisible que CMake, génération automatique de `compile_commands.json`, gestion native des sanitizers (`-Db_sanitize=address,undefined`) et des wraps (`subprojects/`).
-  - Meson 1.7/1.8 améliore l'introspection de cibles et les intégrations Wayland/Android/Rustdoc.
-  - **Limites pour l'héritabilité de `template-c`** : Meson offre moins de maturité sur les toolchains bare-metal propriétaires (SDK MCU, CMSIS, Zephyr, linker scripts complexes) et ne dispose pas d'un équivalent standardisé multi-IDE/multi-couches aussi souple que `CMakePresets.json` + `include` pour composer un template parent et un template enfant.
-- **Make + `bear`** :
-  - À éviter comme build principal dans `template-c` (fragilité des dépendances de headers, portabilité faible). `bear` (`pkgs.bear`) reste utile uniquement comme outil de secours pour intercepter un build legacy tiers et extraire `compile_commands.json`.
-
-> **Décision d'architecture pour `template-c`** : Standardiser sur **CMake (>= 3.31) + Ninja + `CMakePresets.json` (version 10)**. Ce choix garantit l'héritabilité directe vers `template-embedded-c` (fichiers `CMAKE_TOOLCHAIN_FILE`, cross-compilation ARM/RISC-V) et `template-ebpf-c` (cibles custom `clang -target bpf` aux côtés de l'espace utilisateur C). Meson reste une alternative documentée si un projet autonome cible exclusivement l'écosystème Freedesktop/Linux.
-
-#### Gestion des dépendances
-
-En C, aucun gestionnaire universel ne s'impose. `template-c` applique une hiérarchie stricte orientée reproductibilité :
-
-1. **Priorité 1 — Nix + `pkg-config` (`pkgconf`) / CMake `find_package()`** : Les dépendances C sont déclarées dans `flake.nix` (`buildInputs`) et résolues hors-ligne par `pkg-config` ou `find_package(Pkg CONFIG REQUIRED)`. Cela élimine tout téléchargement réseau pendant la compilation et garantit la traçabilité SBOM.
-2. **Priorité 2 — Consommateurs hors-Nix** : Le `CMakeLists.txt` expose uniquement des appels standards `find_package()` / `pkg_check_modules()` sans couplage à Nix. Un consommateur externe peut fournir les dépendances via le système, **Conan 2** ou **vcpkg** (via un preset utilisateur `CMakeUserPresets.json` non versionné).
-3. **Interdit par défaut dans le harness strict** : `FetchContent` réseau non épinglé (brise les builds Nix sandboxés et la reproductibilité hors-ligne).
-
-#### `compile_commands.json` : pivot des outils et des agents IA
-
-`compile_commands.json` pilote `clangd`, `clang-tidy`, `cppcheck`, `CodeChecker` et `include-what-you-use`.
-- **Règle d'or** : Générer `compile_commands.json` depuis un preset **Clang** dédié (`build/clang-dev/compile_commands.json`) et créer un lien symbolique ou pointer explicitement `-p build/clang-dev`.
-- **Piège majeur (mélange GCC/Clang)** : Si `compile_commands.json` provient d'un build GCC contenant `-fanalyzer`, `-fdiagnostics-add-output=sarif`, `-fhardened` ou `-Wlogical-op`, alors `clang-tidy` et `clangd` échouent sur des flags inconnus. Il faut toujours séparer les répertoires de build par compilateur (`build/clang-*` vs `build/gcc-*`).
-
-#### Formatage et `treefmt-nix`
-
-- **`clang-format`** (`pkgs.clang-tools`) : Standard incontesté pour `.c` et `.h`. Configuration versionnée dans `.clang-format` à la racine.
-- **`gersemi`** (`pkgs.gersemi`) : Formateur CMake moderne, déterministe (style *Black*), activement maintenu en 2025–2026. Il remplace **`cmake-format`** (`pkgs.cmake-format`), moins maintenu et plus verbeux à configurer.
-- **`treefmt-nix`** : Orchestre `programs.clang-format.enable = true;` et `programs.gersemi.enable = true;` dans un point d'entrée unique (`treefmt --fail-on-change`), consommé aussi bien par `lefthook`, `scripts/verify.sh` que par `nix flake check`.
-
-#### Builds reproductibles et piège critique du `cc-wrapper` Nix
-
-- **Reproductibilité binaire** :
-  - Activer `-ffile-prefix-map=${CMAKE_SOURCE_DIR}=.` et `-ffile-prefix-map=${CMAKE_BINARY_DIR}=build` (équivalent combiné de `-fdebug-prefix-map` et `-fmacro-prefix-map`) pour supprimer les chemins absolus dans `__FILE__` et les symboles DWARF.
-  - Respecter `SOURCE_DATE_EPOCH` (défini automatiquement dans les dérivations Nix) pour stabiliser `__DATE__` et `__TIME__` (ou interdire ces macros via `-Werror=date-time`).
-  - Utiliser des archives statiques déterministes (`ar rcD` ou `ranlib -D`) et un build-id déterministe (`-Wl,--build-id=sha1` ou `none`).
-- **Piège critique Nixpkgs (`NIX_HARDENING_ENABLE`)** :
-  - Par défaut, le `cc-wrapper` de `pkgs.stdenv` injecte des flags de durcissement, dont **`fortify`** (`-O2 -D_FORTIFY_SOURCE=2`).
-  - Conséquence directe : un preset de debug (`-O0`) ou de sanitizers (`ASan`/`UBSan`) échoue ou se comporte de manière incohérente sous `nix develop` (`_FORTIFY_SOURCE requires compiling with optimization`).
-  - **Solution impérative dans `template-c`** : Définir `hardeningDisable = [ "fortify" ];` (ou `[ "all" ]`) dans le `devShell` de `nix/parts/c.nix`, et gérer explicitement les flags de durcissement dans `cmake/Hardening.cmake` selon le preset (`dev`/`asan` vs `release-hardened`). Dans la dérivation Nix de production (`packages.default`), laisser le durcissement Nix actif ou aligné sur OpenSSF (`_FORTIFY_SOURCE=3`).
+1. **Move to C23 (ISO/IEC 9899:2024)**:
+   - **GCC 15** (2025) sets `-std=gnu23` as the default standard. **GCC 16** (2026) extends `_BitInt(N)` to RISC-V, ARM, S/390, and LoongArch. It also extends the `counted_by` attribute to dynamic array pointers in structs.
+   - **Clang 19 to 22** gives full C23 support. It supports `nullptr`, `constexpr` for objects, `typeof` / `typeof_unqual`, `_BitInt(N)`, `#embed`, `<stdckdint.h>`, native `bool`/`true`/`false` keywords, and `void f()` strictly equal to `void f(void)`.
+   - **Template impact**: `template-c` uses **C23 by default**. Projects can set `c17` or `c11` for older embedded child targets.
+2. **Growth of `-fanalyzer` and native SARIF**:
+   - **GCC 15/16** adds multi-stream output with `-fdiagnostics-add-output=sarif`. This option writes SARIF reports and keeps console text output.
+   - **Cppcheck 2.16-2.19** adds native `--output-format=sarif` and `--check-level=reduced|normal|exhaustive`.
+   - **LLVM 20-22** stabilizes `clang-tidy` SARIF export (`-sarif-export`), and `CodeChecker` 6.25/6.26 complements it.
+3. **Next-generation compiler hardening (OpenSSF)**:
+   - Toolchains adopt `-U_FORTIFY_SOURCE -D_FORTIFY_SOURCE=3`, `-fstrict-flex-arrays=3`, `-ftrivial-auto-var-init=zero`, the `counted_by` attribute (shared by Linux, GCC 15/16, and Clang), `-fhardened` (GCC 14+), and upstream **`-fbounds-safety`** in LLVM.
+   - Hardware control-flow protection uses `-fcf-protection=full` (Intel CET on x86_64), `-mbranch-protection=standard` (PAC/BTI on AArch64), Clang CFI (`-fsanitize=cfi`), and ShadowCallStack.
+4. **Open-source MC/DC coverage**:
+   - **GCC 14+** (`-fcondition-coverage`) and **Clang 18+** (`-fcoverage-mcdc`) bring MC/DC coverage to open-source toolchains. **`gcovr` 8+** (`--fail-under-condition`) and `llvm-cov --show-mcdc` read this data directly.
+5. **SBOM requirements and EU CRA compliance (2024-2027)**:
+   - Products with C code must produce a usable SBOM (CycloneDX), verify binary hardening, and track CVEs end to end.
+6. **Harness engineering requirement for AI agents**:
+   - Benchmarks from 2025-2026 (`CyberSecEval 4`, `SecVulEval`, `CWEval`, `LLM-CSEC`) show that **12% to 65%** of LLM-generated C code contains security bugs (CWE-120, CWE-190, CWE-416, CWE-476). Text instructions alone do not stop these bugs. Only deterministic verification gates (silent on pass, concise on failure) make an AI agent reliable in C.
 
 ---
 
-### Catégorie 2 — Compilateurs, flags stricts et linting sémantique
+## 2. Detailed Taxonomy (8 Categories)
 
-#### Stratégie bi-compilateur (Clang + GCC)
+### Category 1 — Build Systems, Dependency Management, Nix Reproducibility, and Formatting
 
-Un template C de référence ne se limite pas à un seul compilateur :
-- **Clang (20/21/22)** : Diagnostics très lisibles (optimaux pour un agent IA), source de vérité pour `compile_commands.json`, `clang-tidy`, `libFuzzer`, `MSan`, `RTSan`, `TySan`, `-fsanitize=cfi`, et `-fbounds-safety`.
-- **GCC (15/16)** : Compilateur de référence Linux/embarqué, moteur `-fanalyzer` natif en C, `-fhardened`, support glibc `_FORTIFY_SOURCE=3`, `-fcondition-coverage` (MC/DC) et détection de classes de bugs distinctes (`-Wlogical-op`, `-Wduplicated-branches`, `-Wformat-truncation=2`).
+#### Build System Comparison (CMake, Meson, and Ninja)
 
-#### Jeu de flags stricts recommandé
+- **CMake (3.31 / 4.0) + Ninja + `CMakePresets.json` (v8/v9/v10)**:
+  - *CMake 3.31* adds `$comment` support (Presets v10), a `codegen` target, and TLS verification by default.
+  - *CMake 4.0* removes compatibility with policies older than CMake 3.5 and enforces clean, modern `CMakeLists.txt` files.
+  - *`CMakePresets.json` v8-v10* supports `$schema` (v8), macro expansion in `include` (v9), `$comment` (v10), multiple inheritance (`inherits`), and modular file inclusion (`include`).
+  - **Ninja** acts as the single generator for fast incremental builds and native `compile_commands.json` output (`CMAKE_EXPORT_COMPILE_COMMANDS=ON`).
+- **Meson (1.7 / 1.8) + Ninja**:
+  - Meson has cleaner declarative syntax than CMake. It creates `compile_commands.json` automatically and supports built-in sanitizers (`-Db_sanitize=address,undefined`) and wraps (`subprojects/`).
+  - Meson 1.7/1.8 improves target introspection and Wayland, Android, and Rustdoc integration.
+  - **Limits for `template-c` inheritance**: Meson is less mature for vendor bare-metal toolchains (MCU SDKs, CMSIS, Zephyr, complex linker scripts). It also lacks a standard multi-IDE, multi-layer mechanism as flexible as `CMakePresets.json` with `include` to compose parent and child templates.
+- **Make + `bear`**:
+  - Do not use Make as the primary build system in `template-c`. Header dependencies are fragile and portability is low. Keep `bear` (`pkgs.bear`) only as a fallback to intercept legacy third-party builds and extract `compile_commands.json`.
 
-| Groupe | Flags | Effet de sûreté |
+> **Architecture decision for `template-c`**: Standardize on **CMake (>= 3.31) + Ninja + `CMakePresets.json` (version 10)**. This choice supports direct inheritance for `template-embedded-c` (`CMAKE_TOOLCHAIN_FILE`, ARM/RISC-V cross-compilation) and `template-ebpf-c` (custom `clang -target bpf` targets alongside userspace C). Meson remains a documented option for standalone projects that target only Freedesktop/Linux.
+
+#### Dependency Management
+
+No single universal package manager exists for C. `template-c` applies a strict hierarchy focused on reproducibility:
+
+1. **Priority 1 — Nix + `pkg-config` (`pkgconf`) / CMake `find_package()`**: Declare C dependencies in `flake.nix` (`buildInputs`) and resolve them offline with `pkg-config` or `find_package(Pkg CONFIG REQUIRED)`. This removes network downloads during builds and keeps SBOM tracking accurate.
+2. **Priority 2 — Non-Nix consumers**: Keep `CMakeLists.txt` free of Nix coupling by calling only standard `find_package()` and `pkg_check_modules()`. External consumers can use system libraries, **Conan 2**, or **vcpkg** with an untracked `CMakeUserPresets.json` file.
+3. **Forbidden by default in the strict harness**: Do not use unpinned network `FetchContent`. It breaks sandboxed Nix builds and offline reproducibility.
+
+#### `compile_commands.json`: Hub for Tools and AI Agents
+
+`compile_commands.json` drives `clangd`, `clang-tidy`, `cppcheck`, `CodeChecker`, and `include-what-you-use`.
+- **Golden rule**: Create `compile_commands.json` from a dedicated **Clang** preset (`build/clang-dev/compile_commands.json`). Symlink it or point tools directly to `-p build/clang-dev`.
+- **Major pitfall (mixing GCC and Clang)**: GCC builds use flags like `-fanalyzer`, `-fdiagnostics-add-output=sarif`, `-fhardened`, or `-Wlogical-op`. If `compile_commands.json` includes them, `clang-tidy` and `clangd` fail on unknown flags. Always separate build directories by compiler (`build/clang-*` and `build/gcc-*`).
+
+#### Formatting and `treefmt-nix`
+
+- **`clang-format`** (`pkgs.clang-tools`): Standard formatter for `.c` and `.h` files. Store its configuration in `.clang-format` at the repository root.
+- **`gersemi`** (`pkgs.gersemi`): Modern, deterministic (*Black*-style) CMake formatter with active maintenance in 2025-2026. It replaces **`cmake-format`** (`pkgs.cmake-format`), which has less maintenance and more verbose configuration.
+- **`treefmt-nix`**: Runs `programs.clang-format.enable = true;` and `programs.gersemi.enable = true;` through one entry point (`treefmt --fail-on-change`). `lefthook`, `scripts/verify.sh`, and `nix flake check` all use this entry point.
+
+#### Reproducible Builds and the Nix `cc-wrapper` Pitfall
+
+- **Binary reproducibility**:
+  - Enable `-ffile-prefix-map=${CMAKE_SOURCE_DIR}=.` and `-ffile-prefix-map=${CMAKE_BINARY_DIR}=build` (this combines `-fdebug-prefix-map` and `-fmacro-prefix-map`). It removes absolute paths from `__FILE__` and DWARF symbols.
+  - Respect `SOURCE_DATE_EPOCH` (set automatically in Nix derivations) to stabilize `__DATE__` and `__TIME__`, or ban these macros with `-Werror=date-time`.
+  - Use deterministic static archives (`ar rcD` or `ranlib -D`) and a deterministic build ID (`-Wl,--build-id=sha1` or `none`).
+- **Critical Nixpkgs pitfall (`NIX_HARDENING_ENABLE`)**:
+  - By default, the `pkgs.stdenv` `cc-wrapper` injects hardening flags, including **`fortify`** (`-O2 -D_FORTIFY_SOURCE=2`).
+  - As a result, a debug preset (`-O0`) or sanitizer preset (`ASan`/`UBSan`) fails or behaves incorrectly inside `nix develop` (`_FORTIFY_SOURCE requires compiling with optimization`).
+  - **Required fix in `template-c`**: Set `hardeningDisable = [ "fortify" ];` (or `[ "all" ]`) in the `devShell` inside `nix/parts/c.nix`. Control hardening flags explicitly in `cmake/Hardening.cmake` per preset (`dev`/`asan` vs `release-hardened`). In the production Nix derivation (`packages.default`), keep Nix hardening active or aligned with OpenSSF (`_FORTIFY_SOURCE=3`).
+
+---
+
+### Category 2 — Compilers, Strict Flags, and Semantic Linting
+
+#### Dual-Compiler Strategy (Clang and GCC)
+
+A reference C template uses two compilers:
+- **Clang (20/21/22)**: Gives clear diagnostics (ideal for AI agents). It is the source of truth for `compile_commands.json`, `clang-tidy`, `libFuzzer`, `MSan`, `RTSan`, `TySan`, `-fsanitize=cfi`, and `-fbounds-safety`.
+- **GCC (15/16)**: Reference compiler for Linux and embedded targets. It adds the native C `-fanalyzer` engine, `-fhardened`, glibc `_FORTIFY_SOURCE=3`, `-fcondition-coverage` (MC/DC), and distinct bug checks (`-Wlogical-op`, `-Wduplicated-branches`, `-Wformat-truncation=2`).
+
+#### Recommended Strict Flag Set
+
+| Group | Flags | Safety Effect |
 | :--- | :--- | :--- |
-| **Socle commun (GCC + Clang)** | `-std=c23 -Wall -Wextra -Wpedantic -Werror` | Standard strict, promotion de tout warning en erreur en CI/preset strict. |
-| **Types & conversions** | `-Wconversion -Wsign-conversion -Wdouble-promotion -Wcast-align=strict -Wcast-qual` | Détecte les troncatures silencieuses et mélanges signé/non-signé (`size_t` vs `int`). |
-| **Prototypes & portée** | `-Wstrict-prototypes -Wold-style-definition -Wmissing-prototypes -Wshadow -Wundef` | Interdit les déclarations implicites, masquages de variables et macros non définies. |
-| **Mémoire & chaînes** | `-Wformat=2 -Werror=format-security -Wnull-dereference -Wvla -Wwrite-strings` | Bloque les format strings vulnérables, déréférencements nuls évidents et VLA sur pile. |
-| **Flot de contrôle** | `-Wimplicit-fallthrough -Wswitch-enum -Wswitch-default -Wuninitialized` | Force l'exhaustivité des `switch` et prévient les chutes accidentelles. |
-| **Spécifiques GCC** | `-Wduplicated-cond -Wduplicated-branches -Wlogical-op -Wformat-overflow=2 -Wformat-truncation=2 -Wtrampolines` | Détecte les branches dupliquées, confusions `&&`/`&` et débordements `snprintf`. |
-| **Spécifiques Clang** | `-Wshorten-64-to-32 -Wcomma -Wconditional-uninitialized -Wthread-safety` | Resserre les conversions 64->32 bits et active l'analyse d'annotations mutex. |
-| **Reproductibilité** | `-Werror=date-time` | Empêche l'utilisation de `__DATE__` et `__TIME__` non déterministes. |
+| **Common baseline (GCC + Clang)** | `-std=c23 -Wall -Wextra -Wpedantic -Werror` | Enforces strict C23 and turns every warning into an error in CI and strict presets. |
+| **Types & conversions** | `-Wconversion -Wsign-conversion -Wdouble-promotion -Wcast-align=strict -Wcast-qual` | Detects silent truncation and signed/unsigned mismatches (`size_t` vs `int`). |
+| **Prototypes & scope** | `-Wstrict-prototypes -Wold-style-definition -Wmissing-prototypes -Wshadow -Wundef` | Stops implicit declarations, variable shadowing, and undefined macros. |
+| **Memory & strings** | `-Wformat=2 -Werror=format-security -Wnull-dereference -Wvla -Wwrite-strings` | Blocks unsafe format strings, obvious null dereferences, and stack VLAs. |
+| **Control flow** | `-Wimplicit-fallthrough -Wswitch-enum -Wswitch-default -Wuninitialized` | Forces complete `switch` handling and stops accidental fallthrough. |
+| **GCC-only** | `-Wduplicated-cond -Wduplicated-branches -Wlogical-op -Wformat-overflow=2 -Wformat-truncation=2 -Wtrampolines` | Detects duplicate branches, `&&`/`&` mistakes, and `snprintf` overflows. |
+| **Clang-only** | `-Wshorten-64-to-32 -Wcomma -Wconditional-uninitialized -Wthread-safety` | Tightens 64-to-32-bit conversions and enables mutex annotation checks. |
+| **Reproducibility** | `-Werror=date-time` | Prevents non-deterministic `__DATE__` and `__TIME__` macros. |
 
-*(Note : En développement local interactif, on peut exposer une option CMake `ENABLE_WERROR=ON` par défaut en CI et désactivable ponctuellement par l'humain, mais toujours `ON` dans les portes de vérification des agents IA.)*
+*(Note: For local interactive work, you can expose a CMake option `ENABLE_WERROR=ON`. Developers can turn it off temporarily, but AI agent verification gates and CI must always keep it `ON`.)*
 
-#### `clang-tidy` pour du C pur
+#### `clang-tidy` for Pure C
 
-`clang-tidy` (fourni par `pkgs.clang-tools`) constitue le linter sémantique principal de `template-c`.
-- **Familles de règles recommandées en C pur** :
-  - `bugprone-*` : bugs subtils (sizeof sur pointeur, copies mémoire erronées, branches identiques, conversions `time_t` Y2038).
-  - `cert-*` : règles alignées sur SEI CERT C (`cert-err33-c` retour non vérifié, `cert-err34-c` `atoi`/`atof` interdits au profit de `strtol`, `cert-msc30-c`/`cert-msc50-cpp` `rand()` interdit, `cert-env33-c` `system()` interdit).
-  - `clang-analyzer-*` : intégration directe du moteur symbolique Clang Static Analyzer (null-deref, UAF, fuites, divisions par zéro).
-  - `misc-*`, `performance-*`, `portability-*`, `readability-*` : qualité, portabilité et conventions de nommage (`readability-identifier-naming`).
-- **Exclusions indispensables en C** :
-  - Exclure les groupes C++ inutiles ou bruyants : `-llvmlibc-*`, `-altera-*`, `-fuchsia-*`, `-google-*`, `-objc-*`, `-cppcoreguidelines-*`, `-modernize-*`, `-hicpp-*`, `-readability-magic-numbers` (souvent ajusté selon les constantes autorisées), `-bugprone-easily-swappable-parameters` (trop de faux positifs sur les API C classiques).
-- **Attention aux headers `.h`** : `clang-tidy` peut interpréter un fichier `.h` isolé comme du C++ s'il ne figure pas dans `compile_commands.json`. Utiliser `HeaderFilterRegex: '^(include|src)/'` et lancer `clang-tidy` sur les fichiers `.c` de la base de compilation.
-- **Auto-fix et SARIF** :
-  - Supporte `--fix` (à utiliser avec prudence sur le C à cause des macros ; ne jamais exécuter `--fix` en aveugle en CI).
-  - Pour SARIF : `-sarif-export=<file>` (LLVM 20–22+) ou conversion via `clang-tidy-sarif` / `CodeChecker`.
+`clang-tidy` (from `pkgs.clang-tools`) is the primary semantic linter in `template-c`.
+- **Recommended check families for pure C**:
+  - `bugprone-*`: Finds subtle bugs (`sizeof` on pointers, wrong memory copies, identical branches, Y2038 `time_t` conversions).
+  - `cert-*`: Enforces SEI CERT C rules (`cert-err33-c` unchecked return values, `cert-err34-c` bans `atoi`/`atof` in favor of `strtol`, `cert-msc30-c`/`cert-msc50-cpp` bans `rand()`, `cert-env33-c` bans `system()`).
+  - `clang-analyzer-*`: Runs the Clang Static Analyzer symbolic engine (null dereference, UAF, memory leaks, division by zero).
+  - `misc-*`, `performance-*`, `portability-*`, `readability-*`: Checks code quality, portability, and naming rules (`readability-identifier-naming`).
+- **Required exclusions for C**:
+  - Exclude noisy or C++-only groups: `-llvmlibc-*`, `-altera-*`, `-fuchsia-*`, `-google-*`, `-objc-*`, `-cppcoreguidelines-*`, `-modernize-*`, and `-hicpp-*`. Also tune or exclude `-readability-magic-numbers` and `-bugprone-easily-swappable-parameters` (it causes many false positives on standard C APIs).
+- **Watch out for `.h` headers**: `clang-tidy` can parse a standalone `.h` file as C++ if it is absent from `compile_commands.json`. Set `HeaderFilterRegex: '^(include|src)/'` and run `clang-tidy` on `.c` files from the compilation database.
+- **Auto-fix and SARIF**:
+  - `clang-tidy` supports `--fix`. Use it carefully on C code because of macros, and never run `--fix` blindly in CI.
+  - For SARIF output, use `-sarif-export=<file>` (LLVM 20-22+) or convert with `clang-tidy-sarif` or `CodeChecker`.
 
 #### `include-what-you-use` (IWYU)
 
-- **Versionnement strict** : IWYU est couplé version par version à Clang : **IWYU 0.23 = Clang 19**, **IWYU 0.24 = Clang 20**, **IWYU 0.25 = Clang 21**. Sous Nixpkgs, utiliser impérativement le couple aligné (`pkgs.include-what-you-use` aligné sur le `llvmPackages` choisi).
-- **Usage** : Piloté par `iwyu_tool.py -p build/clang-dev` et corrigé via `fix_includes.py`.
-- **Verdict pour `template-c`** : Utile pour assainir les headers publics des bibliothèques (`project_type == "library"`), mais **sujet aux faux positifs avec les headers POSIX/glibc** (`<stdint.h>` vs `<bits/...>`). À intégrer comme **porte optionnelle / informative** (`--iwyu`), jamais comme blocage pré-commit par défaut.
+- **Strict version lockstep**: IWYU pairs version-for-version with Clang: **IWYU 0.23 = Clang 19**, **IWYU 0.24 = Clang 20**, **IWYU 0.25 = Clang 21**. In Nixpkgs, match `pkgs.include-what-you-use` to the selected `llvmPackages` version.
+- **Usage**: Run `iwyu_tool.py -p build/clang-dev` and apply fixes with `fix_includes.py`.
+- **Verdict for `template-c`**: Useful to clean public headers in libraries (`project_type == "library"`). It produces false positives on POSIX/glibc headers (`<stdint.h>` vs `<bits/...>`). Include it only as an **optional, advisory gate** (`--iwyu`), never as a default pre-commit blocker.
 
 ---
 
-### Catégorie 3 — Analyse statique avancée, détection de bugs et métriques
+### Category 3 — Advanced Static Analysis, Bug Detection, and Metrics
 
-#### Outils open-source prêts pour la production
+#### Production-Ready Open-Source Tools
 
-1. **`cppcheck` (2.16 – 2.19, `pkgs.cppcheck`)** :
-   - **Forces** : Analyse par flux de données bidirectionnel rapide, complémentaire de Clang/GCC, indépendante de l'AST LLVM.
-   - **Nouveautés 2025–2026** : Sortie **SARIF native** (`--output-format=sarif` depuis 2.16), contrôle de profondeur (`--check-level=exhaustive|normal|reduced`), vérification `staticFunction` pour le linkage interne C (2.17), vérification d'initialisation d'unions (2.19).
-   - **Invocation recommandée** :
+1. **`cppcheck` (2.16-2.19, `pkgs.cppcheck`)**:
+   - **Strengths**: Fast bidirectional dataflow analysis that complements Clang and GCC. It does not depend on the LLVM AST.
+   - **2025-2026 updates**: Adds native **SARIF output** (`--output-format=sarif` from 2.16) and depth control (`--check-level=exhaustive|normal|reduced`). Version 2.17 adds `staticFunction` checks for C internal linkage, and 2.19 adds union initialization checks.
+   - **Recommended command**:
      `cppcheck --project=build/clang-dev/compile_commands.json --enable=warning,style,performance,portability --inconclusive --check-level=normal --inline-suppr --error-exitcode=1 --suppress=missingIncludeSystem`
-   - **Addons MISRA / CERT** : L'addon open-source `--addon=misra` vérifie une grande partie des règles décidables MISRA C, mais nécessite un fichier externe de textes de règles (pour des raisons de licence MISRA). La couverture complète MISRA C:2025 et CERT requiert **Cppcheck Premium** (commercial).
+   - **MISRA and CERT addons**: The open-source `--addon=misra` addon checks many decidable MISRA C rules. It requires an external rule-text file because of MISRA licensing. Full MISRA C:2025 and CERT coverage requires commercial **Cppcheck Premium**.
 
-2. **GCC `-fanalyzer` (GCC 14 / 15 / 16, `pkgs.gcc`)** :
-   - **Forces** : Analyse symbolique interprocédurale taillée spécifiquement pour le **C** (fuites `malloc`/`fopen`/descripteurs de fichiers, double-free, UAF, déréférencements nuls, débordements, entrées contaminées avec `-Wanalyzer-tainted-*`).
-   - **Nouveautés 2025–2026** : En GCC 15/16, `-fdiagnostics-add-output=sarif` génère un fichier `.sarif` par unité de traduction en parallèle de la compilation. GCC 16 améliore aussi le support C++ embryonnaire et la précision de l'analyseur.
-   - **Coût** : Multiplie le temps de compilation par 2× à 5×. À isoler dans un preset CMake dédié (`gcc-analyzer`), lancé lors de la porte `--security` et en CI.
+2. **GCC `-fanalyzer` (GCC 14 / 15 / 16, `pkgs.gcc`)**:
+   - **Strengths**: Interprocedural symbolic analysis built specifically for **C**. It detects `malloc`/`fopen`/file-descriptor leaks, double-free, UAF, null dereferences, overflows, and tainted inputs (`-Wanalyzer-tainted-*`).
+   - **2025-2026 updates**: In GCC 15/16, `-fdiagnostics-add-output=sarif` writes one `.sarif` file per translation unit during compilation. GCC 16 also improves early C++ support and analyzer accuracy.
+   - **Cost**: Increases build time by 2x to 5x. Isolate it in a dedicated CMake preset (`gcc-analyzer`), and run it in the `--security` gate and CI.
 
-3. **Clang Static Analyzer (`scan-build` & `CodeChecker` 6.25/6.26, `pkgs.codechecker`)** :
-   - `scan-build` est l'outil historique de capture rapide.
-   - **`CodeChecker`** (Ericsson, Apache-2.0) est la référence 2025–2026 pour orchestrer **Clang Static Analyzer + `clang-tidy` + `cppcheck`** sur une base `compile_commands.json`, dédupliquer les alertes, comparer les régressions entre commits (`CodeChecker cmd diff`) et exporter en **SARIF** ou HTML sans serveur requis (`CodeChecker parse -e sarif`).
+3. **Clang Static Analyzer (`scan-build` & `CodeChecker` 6.25/6.26, `pkgs.codechecker`)**:
+   - `scan-build` is the legacy quick-capture tool.
+   - **`CodeChecker`** (Ericsson, Apache-2.0) is the 2025-2026 standard to run **Clang Static Analyzer + `clang-tidy` + `cppcheck`** on `compile_commands.json`. It deduplicates alerts, compares regressions between commits (`CodeChecker cmd diff`), and exports **SARIF** or HTML without a server (`CodeChecker parse -e sarif`).
 
-4. **Meta `Infer` (`pkgs.infer`)** :
-   - Analyseur interprocédural par logique de séparation et bi-abduction (très fort sur les fuites mémoire et déréférencements nuls à travers plusieurs fichiers).
-   - **Limites** : Empreinte lourde (OCaml + fork Clang interne), sensibilité aux flags GCC/C23 récents. À réserver aux audits CI avancés plutôt qu'au socle léger par défaut.
+4. **Meta `Infer` (`pkgs.infer`)**:
+   - Interprocedural analyzer using separation logic and bi-abduction. It finds memory leaks and null dereferences across multiple files well.
+   - **Limits**: Heavy footprint (OCaml plus an internal Clang fork) and sensitivity to recent GCC/C23 flags. Keep it for advanced CI audits instead of the lightweight default baseline.
 
-5. **`flawfinder` (`pkgs.flawfinder`) et `splint` (`pkgs.splint`)** :
-   - **`flawfinder`** : Scanner lexical Python (mappe sur CWE, supporte `--sarif`). Très rapide, mais aveugle au flux de contrôle et aux types (beaucoup de faux positifs et de faux négatifs). Rôle limité à un contrôle d'hygiène secondaire ou redondant avec Semgrep.
-   - **`splint`** : **Obsolète / non maintenu**. Ne supporte ni C11, ni C17, ni C23, ni la plupart des extensions système modernes. **À exclure explicitement de `template-c`**.
+5. **`flawfinder` (`pkgs.flawfinder`) and `splint` (`pkgs.splint`)**:
+   - **`flawfinder`**: Fast Python lexical scanner (maps findings to CWE and supports `--sarif`). It does not understand control flow or types, so it creates many false positives and false negatives. Use it only as a secondary hygiene check, or replace it with Semgrep.
+   - **`splint`**: **Obsolete and unmaintained**. It does not support C11, C17, C23, or most modern system extensions. **Exclude it from `template-c`**.
 
-6. **Métriques de complexité (`lizard`, `pmccabe`)** :
-   - **`lizard`** (`pkgs.python3Packages.lizard`) : Calcule la complexité cyclomatique (CCN), le nombre de lignes (NLOC) et le nombre de paramètres sans nécessiter de prétraitement ni de headers. Idéal comme garde-fou anti-spaghetti contre le code verbeux des LLM (`lizard -C 15 -L 80 -a 6 -w src/`).
-   - **`pmccabe`** (`pkgs.pmccabe`) : Utilitaire C léger dédié à la complexité de McCabe ; plus minimaliste que `lizard`, mais sans seuil multi-métriques ni support multi-langages.
+6. **Complexity metrics (`lizard`, `pmccabe`)**:
+   - **`lizard`** (`pkgs.python3Packages.lizard`): Measures cyclomatic complexity (CCN), lines of code (NLOC), and parameter count without preprocessing or headers. It works well as a guardrail against verbose LLM code (`lizard -C 15 -L 80 -a 6 -w src/`).
+   - **`pmccabe`** (`pkgs.pmccabe`): Lightweight C utility for McCabe complexity. It is smaller than `lizard`, but lacks multi-metric limits and multi-language support.
 
-7. **Stabilité ABI (`libabigail` vs `abi-dumper`) — indispensable pour `project_type == "library"`** :
-   - **`libabigail`** (`pkgs.libabigail`, outils `abidw` et `abidiff`) : Standard de facto de l'écosystème Linux (Red Hat, Fedora, noyau). Extrait la représentation XML de l'ABI d'une bibliothèque ELF compilée avec DWARF (`-g`) et détecte toute rupture ABI (changement de taille de `struct`, réordonnancement de champs, modification de signature ou disparition de symbole).
-   - **`abi-dumper` + `abi-compliance-checker`** (`pkgs.abi-dumper`, `pkgs.abi-compliance-checker`) : Alternative mature générant des rapports HTML détaillés, plus verbeuse que `abidiff` en CI CLI.
-   - **Verdict** : Retenir **`libabigail` (`abidw` / `abidiff`)** pour la porte `--abi` de `template-c`.
+7. **ABI stability (`libabigail` vs `abi-dumper`) — required for `project_type == "library"`**:
+   - **`libabigail`** (`pkgs.libabigail`, tools `abidw` and `abidiff`): De facto Linux standard (Red Hat, Fedora, Linux kernel). It extracts an XML ABI description from an ELF library built with DWARF (`-g`). It detects ABI breaks (for example, `struct` size changes, reordered fields, changed signatures, or removed symbols).
+   - **`abi-dumper` + `abi-compliance-checker`** (`pkgs.abi-dumper`, `pkgs.abi-compliance-checker`): Mature alternative with detailed HTML reports, but more verbose than `abidiff` in CLI CI jobs.
+   - **Verdict**: Use **`libabigail` (`abidw` / `abidiff`)** for the `--abi` gate in `template-c`.
 
-#### Outils commerciaux et d'entreprise (hors socle open-source par défaut)
+#### Commercial and Enterprise Tools (Outside the Default Open-Source Baseline)
 
-| Outil | Force principale | Conformité & SARIF | Cas d'usage |
+| Tool | Main Strength | Compliance & SARIF | Use Case |
 | :--- | :--- | :--- | :--- |
-| **PVS-Studio** | Très faible taux de faux positifs, logique subtile et bugs copier-coller. | MISRA C, CERT C, CWE, SARIF natif. | Équipes industrielles C/C++ (licence gratuite possible pour projets OSS). |
-| **Black Duck Coverity** (ex-Synopsys) | Analyse interprocédurale massive sur millions de LOC. | MISRA, CERT, ISO 26262, SARIF. | Entreprises, défense, automobile, Scan gratuit pour OSS (Coverity Scan). |
-| **Parasoft C/C++test** | Suite intégrée (SAST + tests unitaires + couverture + traçabilité). | MISRA C:2023/2025, CERT, DO-178C, SARIF. | Systèmes critiques certifiés. |
-| **MathWorks Polyspace** / **AbsInt Astrée** | Interprétation abstraite prouvant l'absence d'erreurs runtime (RTE). | DO-178C, ISO 26262, MISRA C:2023/2025. | Aéronautique, ferroviaire, automobile critique (cible `template-embedded-c` certifié). |
-| **PC-lint Plus** (Vector/Gimpel) | Référence historique pour la conformité MISRA stricte. | MISRA C:2023/2025, CERT, SARIF. | Embarqué critique. |
+| **PVS-Studio** | Very low false-positive rate; detects subtle logic and copy-paste bugs. | MISRA C, CERT C, CWE, native SARIF. | Industrial C/C++ teams (free license possible for OSS projects). |
+| **Black Duck Coverity** (formerly Synopsys) | Massive interprocedural analysis across millions of LOC. | MISRA, CERT, ISO 26262, SARIF. | Enterprise, defense, automotive; free scan for OSS (Coverity Scan). |
+| **Parasoft C/C++test** | Integrated suite (SAST, unit tests, coverage, traceability). | MISRA C:2023/2025, CERT, DO-178C, SARIF. | Certified safety-critical systems. |
+| **MathWorks Polyspace** / **AbsInt Astrée** | Abstract interpretation that proves the absence of runtime errors (RTE). | DO-178C, ISO 26262, MISRA C:2023/2025. | Aerospace, rail, critical automotive (certified `template-embedded-c` target). |
+| **PC-lint Plus** (Vector/Gimpel) | Historical reference for strict MISRA compliance. | MISRA C:2023/2025, CERT, SARIF. | Safety-critical embedded systems. |
 
 ---
 
-### Catégorie 4 — Sécurité SAST, durcissement binaire, Policy-as-Code, Secrets et Supply Chain
+### Category 4 — SAST Security, Binary Hardening, Policy-as-Code, Secrets, and Supply Chain
 
-#### Durcissement compilateur et éditeur de liens (socle OpenSSF 2025–2026)
+#### Compiler and Linker Hardening (OpenSSF 2025-2026 Baseline)
 
-Les builds de production (`release-hardened`) appliquent les recommandations du *OpenSSF Compiler Options Hardening Guide for C and C++* :
+Production builds (`release-hardened`) follow the *OpenSSF Compiler Options Hardening Guide for C and C++*:
 
-- **Fortification mémoire et tableaux flexibles** :
-  - `-O2 -U_FORTIFY_SOURCE -D_FORTIFY_SOURCE=3` : active la détection dynamique de taille d'objet (`__builtin_dynamic_object_size`) dans la glibc. Le `-U` préalable évite les conflits de redéfinition avec les toolchains de distribution.
-  - `-fstrict-flex-arrays=3` : seul `[]` (C99+) est reconnu comme tableau flexible ; `[0]` et `[1]` redeviennent des tableaux bornés stricts.
-  - Attribut `counted_by` (`__attribute__((counted_by(len)))`) : lie un tableau flexible (ou un pointeur sous GCC 16 / Clang `-fbounds-safety`) à son champ compteur pour les contrôles dynamiques.
-- **Initialisation automatique et pile** :
-  - `-ftrivial-auto-var-init=zero` : initialise à zéro toute variable automatique non initialisée (coût CPU typique < 1 %, élimine une classe entière de fuites d'informations pile).
-  - `-fstack-protector-strong` : canaris de pile sur les fonctions à risque.
-  - `-fstack-clash-protection` : sondage de pages de pile pour empêcher le saut par-dessus la page de garde.
-- **Intégrité du flot de contrôle (CFI)** :
-  - x86_64 : `-fcf-protection=full` (Intel CET : IBT + Shadow Stack).
-  - AArch64 : `-mbranch-protection=standard` (Pointer Authentication + Branch Target Identification).
-  - Clang avancé (avec `-flto`) : `-fsanitize=cfi` (CFI fin sur appels indirects) et `-fsanitize=shadow-call-stack` (AArch64/RISC-V).
-- **Optimisations défensives (à évaluer selon la cible)** :
-  - `-fno-delete-null-pointer-checks` et `-fno-strict-overflow` : empêchent le compilateur d'éliminer des vérifications défensives à cause d'UB supposée.
-  - `-fno-strict-aliasing` : recommandé par OpenSSF pour le code legacy ; sur du code C23 neuf et strictement testé par `TypeSanitizer`/`UBSan`, rester vigilant sur le compromis performance vs tolérance au punning de pointeurs.
-- **Option parapluie GCC 14+** : `-fhardened` active un bouquet cohérent de protections en un seul flag (utile comme filet, mais les flags explicites restent préférables pour garantir la parité GCC/Clang).
-- **Éditeur de liens (ELF Linux)** :
-  - `-fPIE -pie` (exécutables) ou `-fPIC` (bibliothèques partagées) pour l'ASLR complet.
-  - `-Wl,-z,relro -Wl,-z,now` (Full RELRO : table GOT en lecture seule dès le chargement).
-  - `-Wl,-z,noexecstack` (pile non exécutable NX/DEP).
-  - `-Wl,-z,nodlopen` (exécutables uniquement, empêche le chargement via `dlopen`).
-  - `-Wl,--as-needed -Wl,--no-copy-dt-needed-entries` (réduit la surface de bibliothèques liées).
+- **Memory fortification and flexible arrays**:
+  - `-O2 -U_FORTIFY_SOURCE -D_FORTIFY_SOURCE=3`: Enables dynamic object-size checks (`__builtin_dynamic_object_size`) in glibc. Adding `-U` first prevents redefinition conflicts with distro toolchains.
+  - `-fstrict-flex-arrays=3`: Treats only `[]` (C99+) as a flexible array member. `[0]` and `[1]` remain strict bounded arrays.
+  - `counted_by` attribute (`__attribute__((counted_by(len)))`): Links a flexible array (or a pointer in GCC 16 / Clang `-fbounds-safety`) to its length field for runtime bounds checks.
+- **Automatic initialization and stack protection**:
+  - `-ftrivial-auto-var-init=zero`: Zero-initializes every uninitialized automatic variable. Typical CPU overhead is under 1%, and it eliminates an entire class of stack info leaks.
+  - `-fstack-protector-strong`: Adds stack canaries to at-risk functions.
+  - `-fstack-clash-protection`: Probes stack pages to prevent jumps past the guard page.
+- **Control Flow Integrity (CFI)**:
+  - x86_64: `-fcf-protection=full` (Intel CET: IBT + Shadow Stack).
+  - AArch64: `-mbranch-protection=standard` (Pointer Authentication + Branch Target Identification).
+  - Advanced Clang (with `-flto`): `-fsanitize=cfi` (fine-grained CFI on indirect calls) and `-fsanitize=shadow-call-stack` (AArch64/RISC-V).
+- **Defensive optimizations (evaluate per target)**:
+  - `-fno-delete-null-pointer-checks` and `-fno-strict-overflow`: Stop the compiler from removing defensive checks based on assumed UB.
+  - `-fno-strict-aliasing`: OpenSSF recommends this for legacy code. For new C23 code tested with `TypeSanitizer` and `UBSan`, weigh performance against pointer-punning tolerance.
+- **GCC 14+ umbrella option**: `-fhardened` enables a coherent hardening bundle in one flag. Explicit flags remain better for GCC/Clang parity.
+- **Linker flags (Linux ELF)**:
+  - `-fPIE -pie` (executables) or `-fPIC` (shared libraries) for full ASLR.
+  - `-Wl,-z,relro -Wl,-z,now` (Full RELRO: read-only GOT table at load time).
+  - `-Wl,-z,noexecstack` (non-executable stack, NX/DEP).
+  - `-Wl,-z,nodlopen` (executables only; stops loading with `dlopen`).
+  - `-Wl,--as-needed -Wl,--no-copy-dt-needed-entries` (reduces linked library surface).
 
-#### Vérification binaire post-compilation
+#### Post-Build Binary Verification
 
-- **`checksec`** (`pkgs.checksec`) : Inspecte les binaires ELF produits et vérifie RELRO, Stack Canary, NX, PIE, Fortify, RPATH/RUNPATH et symboles. L'option `--format=json --file=<bin>` permet une validation automatisée par OPA/Conftest ou `jq`.
-- **`checksec.rs`** : Réécriture moderne en Rust multi-formats (ELF, PE, Mach-O), très rapide, mais **absente de Nixpkgs** sous cet attribut direct.
-- **`hardening-check`** : Script Debian (`devscripts`) utile dans les pipelines Debian/Ubuntu, mais **absent de Nixpkgs**. `template-c` retient donc **`pkgs.checksec`** + politique Rego.
+- **`checksec`** (`pkgs.checksec`): Inspects ELF binaries for RELRO, Stack Canary, NX, PIE, Fortify, RPATH/RUNPATH, and symbols. `--format=json --file=<bin>` supports automated checks with OPA/Conftest or `jq`.
+- **`checksec.rs`**: Fast Rust rewrite supporting ELF, PE, and Mach-O. It is **missing from Nixpkgs** under this direct attribute.
+- **`hardening-check`**: Debian script (`devscripts`) useful in Debian/Ubuntu pipelines, but **missing from Nixpkgs**. So `template-c` uses **`pkgs.checksec`** with Rego policies.
 
-#### SAST (Semgrep vs CodeQL)
+#### SAST (Semgrep and CodeQL)
 
-- **`Semgrep` (`pkgs.semgrep`)** :
-  - **Atouts** : Exécution rapide sans compilation, règles YAML simples à écrire, export SARIF natif. Excellent pour bloquer les **API C interdites** (`gets`, `strcpy`, `strcat`, `sprintf`, `vsprintf`, `strtok`, `atoi`, `rand`, `system`, `mktemp`, `tmpnam`) et imposer des conventions internes.
-  - **Limites critiques en C** : La version OSS ne résout ni les macros préprocesseur complexes, ni l'arithmétique de pointeurs, ni le flux de données inter-fichiers (inter-TU). En C, Semgrep est un **garde-fou syntaxique**, jamais un remplaçant de `clang-tidy`, `-fanalyzer` ou `CodeQL`.
-- **`CodeQL` (GitHub)** :
-  - **Atouts** : Compile le projet pour construire une base sémantique complète (avec macros résolues et types exacts), puis exécute une analyse de flux de contamination (*taint analysis*) interprocédurale profonde. Sortie SARIF native.
-  - **Licence** : Gratuit pour les dépôts publics open-source ; commercial (GitHub Advanced Security) pour les dépôts privés. À intégrer comme workflow CI optionnel (GitHub Actions), hors boucle locale Nix.
+- **`Semgrep` (`pkgs.semgrep`)**:
+  - **Strengths**: Runs fast without compilation, uses simple YAML rules, and exports native SARIF. It works well to ban **unsafe C APIs** (`gets`, `strcpy`, `strcat`, `sprintf`, `vsprintf`, `strtok`, `atoi`, `rand`, `system`, `mktemp`, `tmpnam`) and enforce local conventions.
+  - **Critical limits in C**: The OSS version does not expand complex preprocessor macros, track pointer arithmetic, or follow inter-file (inter-TU) dataflow. In C, Semgrep is a **syntax guardrail**, never a replacement for `clang-tidy`, `-fanalyzer`, or `CodeQL`.
+- **`CodeQL` (GitHub)**:
+  - **Strengths**: Compiles the project to build a full semantic database with expanded macros and exact types. It then runs deep interprocedural taint analysis with native SARIF output.
+  - **License**: Free for public open-source repositories; commercial (GitHub Advanced Security) for private repositories. Add it as an optional CI workflow (GitHub Actions), outside the local Nix loop.
 
-#### Policy-as-Code, Secrets et Supply Chain (EU CRA)
+#### Policy-as-Code, Secrets, and Supply Chain (EU CRA)
 
-- **`OPA / Conftest` (`pkgs.conftest`)** : Valide en Rego les fichiers structurés du projet :
-  1. Présence obligatoire des flags de durcissement dans `CMakePresets.json`.
-  2. Conformité du rapport JSON de `checksec` sur le binaire release (`full_relro`, `canary`, `nx`, `pie`, `fortify_source`).
-  3. Conformité du SBOM CycloneDX (licences autorisées, absence de composants bannis).
-- **`betterleaks` (`pkgs.betterleaks`)** : Successeur moderne de `gitleaks` (par le même auteur, Zachary Rice), plus rapide et plus précis sur la validation des tokens, avec sortie SARIF. Utilisé en pre-commit (`lefthook`) et dans la porte `--security`.
-- **`syft` (`pkgs.syft`) et `Trivy` (`pkgs.trivy`)** :
-  - `syft` génère un **SBOM CycloneDX JSON** à partir de l'arborescence, de l'image conteneur ou de la fermeture Nix (complété au besoin par `sbomnix` pour capturer exactement les bibliothèques C issues de `flake.lock`).
-  - `trivy` scanne le dépôt, le SBOM CycloneDX et les images conteneurs pour détecter les CVE (avec sortie SARIF et blocage sur `HIGH,CRITICAL`).
+- **`OPA / Conftest` (`pkgs.conftest`)**: Checks structured project files with Rego policies:
+  1. Verifies mandatory hardening flags in `CMakePresets.json`.
+  2. Verifies the `checksec` JSON report on the release binary (`full_relro`, `canary`, `nx`, `pie`, `fortify_source`).
+  3. Verifies the CycloneDX SBOM (approved licenses and no banned components).
+- **`betterleaks` (`pkgs.betterleaks`)**: Modern successor to `gitleaks` (by the same author, Zachary Rice). It runs faster, validates tokens more accurately, and outputs SARIF. Run it in pre-commit (`lefthook`) and the `--security` gate.
+- **`syft` (`pkgs.syft`) and `Trivy` (`pkgs.trivy`)**:
+  - `syft` creates a **CycloneDX JSON SBOM** from the source tree, container image, or Nix closure. You can pair it with `sbomnix` to capture exact C libraries from `flake.lock`.
+  - `trivy` scans the repository, CycloneDX SBOM, and container images for CVEs. It outputs SARIF and fails builds on `HIGH,CRITICAL`.
 
 ---
 
-### Catégorie 5 — Analyse dynamique, Sanitizers, Tests unitaires, Mocking et Couverture
+### Category 5 — Dynamic Analysis, Sanitizers, Unit Testing, Mocking, and Coverage
 
-#### Sanitizers compilateur : couverture et matrice d'incompatibilités
+#### Compiler Sanitizers: Coverage and Incompatibility Matrix
 
-Les sanitizers instrumentent le binaire à la compilation avec un surcoût modéré (1,25× à 4×) et constituent le filet le plus rentable contre les bugs mémoire en C.
+Sanitizers instrument binaries at compile time with moderate overhead (1.25x to 4x). They give the highest return on investment against C memory bugs.
 
-- **ASan (`-fsanitize=address`)** : Débordements tas/pile/globales, use-after-free, use-after-return (`ASAN_OPTIONS=detect_stack_use_after_return=1:strict_string_checks=1`), double-free.
-- **LSan (`-fsanitize=leak`)** : Fuites mémoire tas. Actif par défaut avec ASan sur Linux x86_64/AArch64.
-- **UBSan (`-fsanitize=undefined,integer,nullability` + `-fno-sanitize-recover=all`)** : Overflows d'entiers signés, décalages invalides, pointeurs nuls, désalignements, accès hors bornes statiques. Clang 20+ enrichit les raisons d'arrêt (*trap reasons*) pour faciliter le diagnostic.
-- **TSan (`-fsanitize=thread`)** : Courses aux données (*data races*) et interblocages (*deadlocks*) dans les programmes multi-threads.
-- **MSan (`-fsanitize=memory`)** : Lectures de mémoire non initialisée (Clang uniquement, Linux). **Contrainte lourde** : toutes les bibliothèques liées (y compris la libc/dépendances tierces) doivent être instrumentées MSan, sinon de faux positifs apparaissent immédiatement.
-- **Nouveaux sanitizers (2025–2026)** :
-  - **HWASan (`-fsanitize=hwaddress`)** : Variante basse empreinte mémoire sur ARM64 (Top-Byte Ignore).
-  - **RealtimeSanitizer (`-fsanitize=realtime`, Clang 20+)** : Détecte les appels non déterministes (`malloc`, `free`, `pthread_mutex_lock`, appels système bloquants) dans les fonctions annotées `[[clang::nonblocking]]`. Très pertinent pour les templates enfants audio/temps réel/embarqué.
-  - **TypeSanitizer (`-fsanitize=type`, Clang 20+)** : Détecte les violations d'aliasing strict (TBAA) via une mémoire fantôme dédiée.
+- **ASan (`-fsanitize=address`)**: Detects heap, stack, and global overflows, use-after-free, use-after-return (`ASAN_OPTIONS=detect_stack_use_after_return=1:strict_string_checks=1`), and double-free.
+- **LSan (`-fsanitize=leak`)**: Detects heap memory leaks. It runs by default with ASan on Linux x86_64 and AArch64.
+- **UBSan (`-fsanitize=undefined,integer,nullability` + `-fno-sanitize-recover=all`)**: Detects signed integer overflows, invalid shifts, null pointers, misalignment, and static out-of-bounds access. Clang 20+ adds richer trap reasons for faster debugging.
+- **TSan (`-fsanitize=thread`)**: Detects data races and deadlocks in multi-threaded programs.
+- **MSan (`-fsanitize=memory`)**: Detects reads of uninitialized memory (Clang only, Linux). **Heavy constraint**: Every linked library (including libc and third-party libraries) must have MSan instrumentation, or false positives appear immediately.
+- **New sanitizers (2025-2026)**:
+  - **HWASan (`-fsanitize=hwaddress`)**: Low-memory-overhead variant for ARM64 (Top-Byte Ignore).
+  - **RealtimeSanitizer (`-fsanitize=realtime`, Clang 20+)**: Detects non-deterministic calls (`malloc`, `free`, `pthread_mutex_lock`, blocking syscalls) inside `[[clang::nonblocking]]` functions. Very useful for audio, real-time, and embedded child templates.
+  - **TypeSanitizer (`-fsanitize=type`, Clang 20+)**: Detects strict aliasing (TBAA) violations with dedicated shadow memory.
 
-**Matrice stricte de compatibilité des sanitizers** :
+**Strict sanitizer compatibility matrix**:
 
-| Combinaison | Compatible ? | Règle d'exécution dans `template-c` |
+| Combination | Compatible? | Execution Rule in `template-c` |
 | :--- | :---: | :--- |
-| **ASan + LSan + UBSan** | **Oui** | Preset standard `clang-asan-ubsan` (exécuté à chaque `--sanitizers`). |
-| **TSan + UBSan** | **Oui** (avec précaution) | Preset isolé `clang-tsan` (si le projet utilise des threads). |
-| **TSan + ASan / MSan / LSan** | **Non** | Mémoires fantômes incompatibles — builds séparés obligatoires. |
-| **MSan + ASan / TSan** | **Non** | Build isolé + dépendances instrumentées requises. |
-| **TySan + ASan / TSan / UBSan** | **Non** | Build isolé dédié aux audits TBAA. |
-| **Sanitizers + Valgrind** | **Non (jamais)** | Conflit d'interception mémoire — lancer Valgrind uniquement sur un binaire Debug non instrumenté. |
-| **Sanitizers + Nix `fortify`** | **Conflit fréquent** | Désactiver `fortify` dans le `devShell` (`hardeningDisable`). |
+| **ASan + LSan + UBSan** | **Yes** | Standard `clang-asan-ubsan` preset (runs on every `--sanitizers` call). |
+| **TSan + UBSan** | **Yes** (with care) | Isolated `clang-tsan` preset (when the project uses threads). |
+| **TSan + ASan / MSan / LSan** | **No** | Incompatible shadow memory — separate builds are mandatory. |
+| **MSan + ASan / TSan** | **No** | Isolated build and instrumented dependencies are mandatory. |
+| **TySan + ASan / TSan / UBSan** | **No** | Isolated build dedicated to TBAA audits. |
+| **Sanitizers + Valgrind** | **No (never)** | Memory interception conflict — run Valgrind only on an uninstrumented Debug binary. |
+| **Sanitizers + Nix `fortify`** | **Frequent conflict** | Disable `fortify` in the `devShell` (`hardeningDisable`). |
 
-#### `Valgrind` (3.24 – 3.26, `pkgs.valgrind`, passé en GPLv3 à partir de 3.26.0)
+#### `Valgrind` (3.24-3.26, `pkgs.valgrind`, licensed under GPLv3 from 3.26.0)
 
-- **Memcheck** reste irremplaçable malgré ASan/MSan : il détecte les **lectures de mémoire non initialisée** sans avoir à recompiler la glibc ni les bibliothèques tierces (contournant la limite pratique de MSan).
-- **Helgrind** et **DRD** détectent les erreurs de synchronisation POSIX (`pthread`), avec un surcoût supérieur à TSan (20× à 50×) mais sans recompilation.
-- **Place dans `template-c`** : Exécuté sur le preset `gcc-debug` (non sanitisé) en CI ou via `--valgrind` : `valgrind --error-exitcode=1 --leak-check=full --show-leak-kinds=all --track-origins=yes`.
+- **Memcheck** remains essential alongside ASan and MSan. It detects **uninitialized memory reads** without recompiling glibc or third-party libraries (working around the practical limit of MSan).
+- **Helgrind** and **DRD** detect POSIX (`pthread`) synchronization errors without recompilation, at a higher cost than TSan (20x to 50x).
+- **Role in `template-c`**: Run on the uninstrumented `gcc-debug` preset in CI or with `--valgrind`: `valgrind --error-exitcode=1 --leak-check=full --show-leak-kinds=all --track-origins=yes`.
 
-#### Frameworks de tests unitaires et stratégies de mocking
+#### Unit Test Frameworks and Mocking Strategies
 
-| Critère | **CMocka** | **Unity** (+ CMock/Ceedling) | **Check** | **Criterion** | **Munit** |
+| Feature | **CMocka** | **Unity** (+ CMock/Ceedling) | **Check** | **Criterion** | **Munit** |
 | :--- | :--- | :--- | :--- | :--- | :--- |
-| **Isolation crash (fork)** | Non (sauf CTest par binaire) | Non | **Oui** (`fork()` par test) | **Oui** (natif + timeouts) | Optionnel (`fork`) |
-| **Mocking natif** | **Oui** (`will_return`, `expect_*` + `-Wl,--wrap`) | Via **CMock** (générateur Ruby) | Non (coupler à FFF) | Non (coupler à FFF) | Non |
-| **Détection fuites intégrée** | **Oui** (`test_malloc`/`test_free`) | Non | Non | Non | Non |
-| **Portabilité bare-metal** | Moyenne (libc minimale) | **Excellente** (C pur, sans `malloc`) | Faible (POSIX `fork`) | Faible (POSIX + extensions) | Bonne |
-| **Boilerplate** | Moyen | Moyen | Élevé | **Très faible** (auto-register) | Faible |
-| **Sortie CI (JUnit/TAP)** | JUnit XML, TAP, Subunit | TAP (via plugins/scripts) | XML, TAP | JSON, XML, TAP | TAP |
-| **Nixpkgs** | `pkgs.cmocka` | `pkgs.unity-test` | `pkgs.check` | `pkgs.criterion` | Absent (vendoring 2 fichiers) |
-| **Verdict `template-c`** | **Défaut recommandé (systèmes/CLI/libs)** | **Option enfant (`template-embedded-c`)** | Alternative POSIX | Alternative zéro-boilerplate | Prototypes légers |
+| **Crash isolation (fork)** | No (except CTest per binary) | No | **Yes** (`fork()` per test) | **Yes** (native + timeouts) | Optional (`fork`) |
+| **Native mocking** | **Yes** (`will_return`, `expect_*` + `-Wl,--wrap`) | With **CMock** (Ruby generator) | No (pair with FFF) | No (pair with FFF) | No |
+| **Built-in leak detection** | **Yes** (`test_malloc`/`test_free`) | No | No | No | No |
+| **Bare-metal portability** | Medium (minimal libc) | **Excellent** (pure C, no `malloc`) | Low (POSIX `fork`) | Low (POSIX + extensions) | Good |
+| **Boilerplate** | Medium | Medium | High | **Very low** (auto-register) | Low |
+| **CI output (JUnit/TAP)** | JUnit XML, TAP, Subunit | TAP (with plugins/scripts) | XML, TAP | JSON, XML, TAP | TAP |
+| **Nixpkgs** | `pkgs.cmocka` | `pkgs.unity-test` | `pkgs.check` | `pkgs.criterion` | Missing (2-file vendoring) |
+| **`template-c` verdict** | **Recommended default (systems/CLI/libs)** | **Child option (`template-embedded-c`)** | POSIX alternative | Zero-boilerplate alternative | Light prototypes |
 
-**Stratégies de mocking en C** :
-1. **Wrapping éditeur de liens (`-Wl,--wrap=symbol`) avec CMocka** : Intercepte n'importe quelle fonction C ou syscall (`open`, `read`, `malloc`) au lien des tests, sans polluer le code de production avec des `#ifdef TESTING`.
-2. **Injection de dépendances par table de pointeurs de fonctions (`struct ops`)** : Recommandée pour les interfaces I/O, réseau ou stockage des bibliothèques C propres.
-3. **Fake Function Framework (`FFF`)** : Un seul header (`fff.h`), idéal en complément de `Unity` ou `Criterion`.
+**Mocking strategies in C**:
+1. **Linker wrapping (`-Wl,--wrap=symbol`) with CMocka**: Intercepts any C function or syscall (`open`, `read`, `malloc`) at test link time. Production code stays clean with no `#ifdef TESTING` blocks.
+2. **Dependency injection with function-pointer tables (`struct ops`)**: Recommended for I/O, network, or storage interfaces in clean C libraries.
+3. **Fake Function Framework (`FFF`)**: Single header (`fff.h`), useful alongside `Unity` or `Criterion`.
 
-#### Couverture de code et MC/DC
+#### Code Coverage and MC/DC
 
-- **Écosystème GCC : `gcov` + `gcovr` 8+ (`pkgs.gcovr`)** :
-  - Flags de compilation : `--coverage -O0 -g` + **`-fcondition-coverage`** (GCC 14+ pour MC/DC).
-  - Seuils bloquants natifs en CI :
+- **GCC ecosystem: `gcov` + `gcovr` 8+ (`pkgs.gcovr`)**:
+  - Compile flags: `--coverage -O0 -g` plus **`-fcondition-coverage`** (GCC 14+ for MC/DC).
+  - Native blocking thresholds in CI:
     `gcovr --root . --filter 'src/' --txt-metric branch --fail-under-line 90 --fail-under-branch 80 --fail-under-condition 75 --cobertura build/coverage.xml`
-  - Supporte également `lcov` (`pkgs.lcov`) pour les visualisations HTML classiques, mais `gcovr` est plus simple et plus strict pour les portes CI.
-- **Écosystème Clang : `llvm-profdata` + `llvm-cov` (`pkgs.llvmPackages.llvm`)** :
-  - Flags : `-fprofile-instr-generate -fcoverage-mapping -fcoverage-mcdc` (Clang 18+ pour MC/DC).
-  - Couverture basée sur l'AST source (plus précise que `gcov` face aux macros multi-lignes et expressions ternaires).
-  - Export JSON/LCOV et rapports `--show-mcdc`.
-- **Verdict pour `template-c`** : Utiliser **`gcovr` 8+** sur le preset `gcc-coverage` comme porte universelle (seuils `--fail-under-line` et `--fail-under-branch` natifs), tout en exposant un preset optionnel `clang-coverage` (`llvm-cov`) pour les projets strictement LLVM.
+  - `lcov` (`pkgs.lcov`) also produces classic HTML views, but `gcovr` is simpler and stricter for CI gates.
+- **Clang ecosystem: `llvm-profdata` + `llvm-cov` (`pkgs.llvmPackages.llvm`)**:
+  - Compile flags: `-fprofile-instr-generate -fcoverage-mapping -fcoverage-mcdc` (Clang 18+ for MC/DC).
+  - Source AST coverage is more accurate than `gcov` on multi-line macros and ternary expressions.
+  - Supports JSON/LCOV export and `--show-mcdc` reports.
+- **Verdict for `template-c`**: Use **`gcovr` 8+** on the `gcc-coverage` preset as the universal gate (native `--fail-under-line` and `--fail-under-branch` limits). Also include an optional `clang-coverage` (`llvm-cov`) preset for LLVM-only projects.
 
 ---
 
-### Catégorie 6 — Fuzzing, Property-Based Testing (PBT), Mutation Testing et Chaos
+### Category 6 — Fuzzing, Property-Based Testing (PBT), Mutation Testing, and Chaos
 
-#### Fuzzing guidé par couverture
+#### Coverage-Guided Fuzzing
 
-- **`libFuzzer` (intégré à Clang : `-fsanitize=fuzzer,address,undefined`)** :
-  - *Statut 2025–2026* : LLVM maintient `libFuzzer` en mode maintenance (*maintenance-only*), mais l'interface standard `int LLVMFuzzerTestOneInput(const uint8_t *data, size_t size)` reste le **contrat universel de l'industrie**.
-  - *Rôle dans `template-c`* : Idéal pour la **porte `--fuzz` rapide** (exécution en processus unique, zéro configuration externe, smoke test de 15 à 30 secondes + rejeu déterministe du corpus de régression `fuzz/corpus/`).
-- **`AFL++` (4.x, `pkgs.aflplusplus`)** :
-  - Moteur open-source SOTA pour les campagnes approfondies (CI nocturne ou dédiée). Apporte le mode persistant, **CMPLOG**, **LAF-INTEL** (découpage des comparaisons multi-octets), minimisation de corpus (`afl-cmin`, `afl-tmin`) et mode binaire QEMU/Frida.
-  - **Compatibilité directe** : Un harnais écrit pour `LLVMFuzzerTestOneInput` se compile directement avec `afl-clang-fast -fsanitize=fuzzer` sans réécriture.
-- **`Honggfuzz` (`pkgs.honggfuzz`)** : Complément pertinent pour les cibles multi-threads et le traçage matériel (Intel PT/BTS).
-- **`OSS-Fuzz` / `ClusterFuzzLite`** : `ClusterFuzzLite` permet d'exécuter du fuzzing différentiel par Pull Request et du fuzzing batch dans GitHub Actions / GitLab CI avec persistance de corpus.
+- **`libFuzzer` (built into Clang: `-fsanitize=fuzzer,address,undefined`)**:
+  - *2025-2026 status*: LLVM keeps `libFuzzer` in maintenance-only mode, but the `int LLVMFuzzerTestOneInput(const uint8_t *data, size_t size)` interface remains the **universal industry contract**.
+  - *Role in `template-c`*: Best choice for the fast **`--fuzz` gate** (single-process run and zero external setup). It runs a 15 to 30 second smoke test and replays the `fuzz/corpus/` regression corpus.
+- **`AFL++` (4.x, `pkgs.aflplusplus`)**:
+  - Leading open-source engine for deep campaigns (nightly or dedicated CI). It adds persistent mode, **CMPLOG**, **LAF-INTEL** (splitting multi-byte comparisons), corpus minimization (`afl-cmin`, `afl-tmin`), and QEMU/Frida binary mode.
+  - **Direct compatibility**: Compile any `LLVMFuzzerTestOneInput` harness directly with `afl-clang-fast -fsanitize=fuzzer` with no code changes.
+- **`Honggfuzz` (`pkgs.honggfuzz`)**: Strong complement for multi-threaded targets and hardware tracing (Intel PT/BTS).
+- **`OSS-Fuzz` / `ClusterFuzzLite`**: `ClusterFuzzLite` runs pull-request differential fuzzing and batch fuzzing in GitHub Actions or GitLab CI with persistent corpora.
 
 #### Property-Based Testing (PBT)
 
-- **`theft`** (QuickCheck pour C, avec génération aléatoire déterministe et *shrinking* automatique des contre-exemples) : Très utile pour tester des invariants d'encodeurs/décodeurs ou de structures de données. **Absent de Nixpkgs** (à intégrer en dépendance optionnelle ou vendoring contrôlé).
-- **`DeepState`** (Trail of Bits) : Permet d'écrire des tests paramétrés unifiés exécutables par `libFuzzer`, `AFL++`, `Honggfuzz` ou l'exécution symbolique (`angr`/`KLEE`). Plus orienté C++ en pratique (macros GoogleTest-like).
+- **`theft`** (QuickCheck for C, with deterministic random generation and automatic counterexample shrinking): Very useful to test encoder/decoder and data-structure invariants. **Missing from Nixpkgs** (add as an optional dependency or controlled vendoring).
+- **`DeepState`** (Trail of Bits): Lets you write unified parameterized tests that run with `libFuzzer`, `AFL++`, `Honggfuzz`, or symbolic execution (`angr`/`KLEE`). In practice, it leans toward C++ (GoogleTest-style macros).
 
 #### Mutation Testing
 
-Le mutation testing vérifie que les tests unitaires détectent réellement les régressions (et ne se contentent pas d'exécuter des lignes sans assertions).
+Mutation testing checks that unit tests catch regressions, instead of only running lines without assertions.
 
-- **`Mull`** : Outil SOTA pour C/C++ basé sur un plugin compilateur LLVM IR (`mull-ir-frontend`). Supporte activement **LLVM 16 jusqu'à LLVM 23**, injecte les mutants dans un seul binaire et les évalue rapidement par sous-processus. **Limite opérationnelle** : **Absent de Nixpkgs amont** (nécessite une dérivation Nix dédiée ou un conteneur CI).
-- **`Dredd`** (recherche/open-source récent) : Mutation au niveau source scalable pour grandes bases C/C++.
-- **`dextool mutate`** : Mutation basée sur l'AST Clang (écrit en D, installation lourde, absent de Nixpkgs).
-- **`universalmutator`** (Trail of Bits) : Approche par expressions régulières en Python ; moins précise mais simple à déployer ponctuellement.
-- **Verdict pour `template-c`** : Non inclus dans le chemin critique local par défaut (absence Nixpkgs), documenté comme porte CI nocturne optionnelle (conteneur `Mull` ou overlay Nix dédié).
+- **`Mull`**: Leading C/C++ mutation tool using an LLVM IR compiler plugin (`mull-ir-frontend`). It supports **LLVM 16 through LLVM 23**, injects mutants into a single binary, and evaluates them fast in subprocesses. **Operational limit**: **Missing from upstream Nixpkgs** (requires a custom Nix derivation or CI container).
+- **`Dredd`** (recent research/open-source): Scalable source-level mutation for large C/C++ codebases.
+- **`dextool mutate`**: Clang AST mutation tool (written in D, heavy setup, missing from Nixpkgs).
+- **`universalmutator`** (Trail of Bits): Regex-based Python tool. It is less accurate, but simple to deploy for one-off checks.
+- **Verdict for `template-c`**: Exclude from the default local critical path (missing from Nixpkgs). Document it as an optional nightly CI gate (`Mull` container or custom Nix overlay).
 
-#### Injection de fautes et Chaos
+#### Fault Injection and Chaos
 
-- **`libfiu`** (injection dynamique de pannes sur syscalls POSIX et points personnalisés) et **`failmalloc`** (simulation de `malloc` retournant `NULL`) : Utiles pour tester la robustesse OOM/I/O, mais **absents de Nixpkgs amont**.
-- **Alternative 100 % Nix-native recommandée dans `template-c`** : Utiliser **`-Wl,--wrap=malloc,calloc,realloc`** avec **`CMocka`** pour simuler de manière déterministe des échecs d'allocation à la *N*-ième requête sur chaque fonction publique (vérification stricte d'absence de fuite et d'état cohérent en cas d'OOM).
+- **`libfiu`** injects faults into POSIX syscalls and custom points, and **`failmalloc`** makes `malloc` return `NULL`. Both test OOM and I/O resilience, but both are **missing from upstream Nixpkgs**.
+- **Recommended 100% Nix-native alternative in `template-c`**: Use **`-Wl,--wrap=malloc,calloc,realloc`** with **`CMocka`** to trigger deterministic allocation failures on the *N*-th call for every public function. This strictly verifies zero leaks and clean state on OOM.
 
 ---
 
-### Catégorie 7 — Vérification formelle, contrats, exécution symbolique et recherche (2022–2026)
+### Category 7 — Formal Verification, Contracts, Symbolic Execution, and Research (2022-2026)
 
-#### Outils de vérification formelle open-source
+#### Open-Source Formal Verification Tools
 
-1. **`Frama-C` (versions 32 Germanium à 34 Selenium en 2025–2026, `pkgs.frama-c`)** :
-   - Développé par CEA-List et Inria ; référence industrielle et académique dédiée exclusivement au C.
-   - **Plugin `Eva`** (interprétation abstraite) : Prouve l'absence d'erreurs runtime (débordements de tableaux, divisions par zéro, dépassements d'entiers, pointeurs invalides) sans écrire de contrats complets.
-   - **Plugin `WP`** (vérification déductive) : Prouve la conformité du code C à des spécifications formelles en **ACSL** (*ANSI/ISO C Specification Language*) via les solveurs SMT (`Alt-Ergo`, `Z3`, `CVC5`).
-   - Les versions 32–34 améliorent le parsing C23 et les prédicats ACSL.
-2. **`CBMC` (v6.x, `pkgs.cbmc`)** :
-   - *Bounded Model Checker* précis au bit près (utilisé en production sur AWS `s2n-tls`, FreeRTOS et le noyau Linux).
-   - Vérifie automatiquement les bornes mémoire, pointeurs, overflows et assertions (`__CPROVER_assert`, `__CPROVER_assume`) sur des fonctions critiques (parseurs binaires, logique cryptographique, machines à états) sans nécessiter un écosystème lourd.
-   - **Verdict** : **Meilleur point d'entrée formel** pour la porte optionnelle `--formal` de `template-c` (disponible dans Nixpkgs, courbe d'apprentissage raisonnable).
-3. **`ESBMC`** :
-   - Model checker SMT supportant le C multi-thread et l'analyse de flottants, avec travaux récents *ESBMC-AI* combinant LLM et génération d'invariants. **Absent de Nixpkgs**.
-4. **`KLEE` (`pkgs.klee`) et `SeaHorn`** :
-   - `KLEE` (exécution symbolique sur LLVM IR) génère automatiquement des cas de tests atteignant des chemins profonds et détecte les bugs mémoire ; sensible à l'explosion combinatoire sur les boucles complexes.
-   - `SeaHorn` (vérification LLVM par *Constrained Horn Clauses*) reste surtout un outil de recherche et de vérification spécialisée (**absent de Nixpkgs**).
+1. **`Frama-C` (versions 32 Germanium to 34 Selenium in 2025-2026, `pkgs.frama-c`)**:
+   - Built by CEA-List and Inria; industrial and academic reference focused only on C.
+   - **`Eva` plugin** (abstract interpretation): Proves the absence of runtime errors (array overflows, division by zero, integer overflows, invalid pointers) without full contracts.
+   - **`WP` plugin** (deductive verification): Proves C code matches formal **ACSL** (*ANSI/ISO C Specification Language*) specifications using SMT solvers (`Alt-Ergo`, `Z3`, `CVC5`).
+   - Versions 32-34 improve C23 parsing and ACSL predicates.
+2. **`CBMC` (v6.x, `pkgs.cbmc`)**:
+   - Bit-precise Bounded Model Checker used in production on AWS `s2n-tls`, FreeRTOS, and the Linux kernel.
+   - Automatically verifies memory bounds, pointers, overflows, and assertions (`__CPROVER_assert`, `__CPROVER_assume`) on critical functions (binary parsers, cryptographic logic, state machines) without heavy tooling.
+   - **Verdict**: **Best formal entry point** for the optional `--formal` gate in `template-c` (available in Nixpkgs with a reasonable learning curve).
+3. **`ESBMC`**:
+   - SMT model checker supporting multi-threaded C and floating-point analysis, with recent *ESBMC-AI* work combining LLMs and invariant generation. **Missing from Nixpkgs**.
+4. **`KLEE` (`pkgs.klee`) and `SeaHorn`**:
+   - `KLEE` (LLVM IR symbolic execution) generates test cases for deep paths and finds memory bugs. Complex loops can cause path explosion.
+   - `SeaHorn` (LLVM verification using Constrained Horn Clauses) remains mostly a research and specialized verification tool (**missing from Nixpkgs**).
 
-#### Sûreté mémoire pour le C : recherche et compilateurs 2024–2026
+#### Memory Safety for C: Research and Compilers (2024-2026)
 
-| Initiative | Approche technique | Statut 2025–2026 | Impact pour `template-c` |
+| Initiative | Technical Approach | 2025-2026 Status | Impact for `template-c` |
 | :--- | :--- | :--- | :--- |
-| **Clang `-fbounds-safety`** (Apple / LLVM) | Extension C avec annotations de bornes (`__counted_by`, `__sized_by`, `__single`), vérification compilateur + élimination redondante (`ConstraintElimination`), compatible ABI C. | En cours d'intégration amont dans LLVM 20–22 ; convergence forte avec `counted_by` de GCC 15/16. | **Trajectoire prioritaire** : adopter dès maintenant une macro portable `COUNTED_BY(n)` sur les FAM. |
-| **`Fil-C`** (Filip Pizlo) | Fork Clang 20 avec capacités invisibles (*InvisiCaps*) et ramasse-miettes concurrent précis sur matériel standard (x86_64/ARM64). | Projet open-source très actif ; compile OpenSSH, CPython, LibreOffice quasi sans modification ; surcoût CPU/RAM notable. | À surveiller comme **cible de test/sandboxing haute sécurité**, inadapté au bare-metal/temps réel strict. |
-| **`TrapC`** (Robin Rowe) | Proposition ISO WG14 N3423 (fév. 2025) : supprime UB, `goto`, `union` ; ajoute `trap`, `alias` et pointeurs sûrs (*MSP*) sans GC. | Phase précoce d'implémentation compilateur ; dialecte non standard. | Veille uniquement — ne pas coupler `template-c`. |
-| **`Checked C` / `3C`** | Pointeurs vérifiés (`_Ptr`, `_Array_ptr`) + outil de migration automatique `3C`. | Spécification v1.0 stabilisée, mais dynamique communautaire éclipsée par `-fbounds-safety` dans LLVM amont. | Veille uniquement. |
+| **Clang `-fbounds-safety`** (Apple / LLVM) | C extension with bounds annotations (`__counted_by`, `__sized_by`, `__single`), compiler checks, redundant-check removal (`ConstraintElimination`), and C ABI compatibility. | Upstream integration in progress in LLVM 20-22; strong alignment with GCC 15/16 `counted_by`. | **Priority path**: adopt a portable `COUNTED_BY(n)` macro on flexible array members now. |
+| **`Fil-C`** (Filip Pizlo) | Clang 20 fork with invisible capabilities (*InvisiCaps*) and a precise concurrent garbage collector on standard hardware (x86_64/ARM64). | Very active open-source project; builds OpenSSH, CPython, and LibreOffice with almost no changes; noticeable CPU/RAM cost. | Watch as a **high-security test and sandboxing target**; unsuitable for strict bare-metal or real-time work. |
+| **`TrapC`** (Robin Rowe) | ISO WG14 N3423 proposal (Feb. 2025): removes UB, `goto`, and `union`; adds `trap`, `alias`, and safe pointers (*MSP*) without GC. | Early compiler implementation; non-standard dialect. | Monitor only — do not couple `template-c` to it. |
+| **`Checked C` / `3C`** | Checked pointers (`_Ptr`, `_Array_ptr`) plus the `3C` automatic migration tool. | Stable v1.0 specification, but community momentum shifted to upstream LLVM `-fbounds-safety`. | Monitor only. |
 
-#### Normes de codage (MISRA C & SEI CERT C)
+#### Coding Standards (MISRA C and SEI CERT C)
 
-- **MISRA C:2023 et MISRA C:2025** : MISRA C:2023 intègre les spécificités C11/C17 (atomiques, threads). **MISRA C:2025** affine les règles (ex. *Rule 8.18* sur les définitions tentatives dans les headers) et prépare l'évolution moderne du C. Applicable prioritairement dans le template enfant `template-embedded-c` (automobile ISO 26262, médical IEC 62304, avionique DO-178C).
-- **SEI CERT C** : Centré sur la sécurité (prévention des CVE/CWE). Directement exploitable dès `template-c` via les vérificateurs `cert-*` de `clang-tidy` et l'analyseur `cppcheck`.
+- **MISRA C:2023 and MISRA C:2025**: MISRA C:2023 adds C11/C17 coverage (atomics, threads). **MISRA C:2025** refines rules (for example, *Rule 8.18* on tentative definitions in headers) and prepares for modern C. Apply it primarily in the `template-embedded-c` child template (automotive ISO 26262, medical IEC 62304, avionics DO-178C).
+- **SEI CERT C**: Focuses on security (preventing CVEs and CWEs). Use it directly in `template-c` through `clang-tidy` `cert-*` checks and `cppcheck`.
 
 ---
 
-### Catégorie 8 — Harness Engineering pour agents IA & Architecture héritable (`template-c` -> `template-<techno>-c`)
+### Category 8 — Harness Engineering for AI Agents and Inheritable Architecture (`template-c` -> `template-<techno>-c`)
 
-#### Pourquoi le C exige un harness déterministe face aux agents IA
+#### Why C Needs a Deterministic Harness for AI Agents
 
-Les évaluations 2025–2026 (`CyberSecEval 4`, `SecVulEval`, `CWEval`, `LLM-CSEC`) mettent en évidence quatre faiblesses structurelles des agents IA en C :
-1. **Taux élevé de vulnérabilités mémoire** (12 % à 65 % selon les tâches) : appels `strcpy`/`sprintf`, absence de vérification de `malloc`, overflows d'entiers lors du calcul `count * sizeof(T)`.
-2. **Cécité interprocédurale** (*context starvation*) : sur `SecVulEval`, même les meilleurs modèles plafonnent autour de ~24 % F1 en localisation fine de vulnérabilités dans de vrais projets C multi-fichiers.
-3. **Contournement du système de build** : sans garde-fou explicite, un agent lance `gcc src/foo.c` à la main, ignore `CMakePresets.json`, laisse `compile_commands.json` obsolète et masque les erreurs de flags stricts.
-4. **Inflation de contexte** : des sorties verbeuses de CMake, `clang-tidy` ou `valgrind` saturent la fenêtre de contexte de l'agent. Toutes les portes doivent appliquer le principe **silencieux en cas de succès, diagnostic compact et actionnable en cas d'échec**.
+Benchmarks from 2025-2026 (`CyberSecEval 4`, `SecVulEval`, `CWEval`, `LLM-CSEC`) show four structural weaknesses of AI agents in C:
+1. **High memory-vulnerability rate** (12% to 65% depending on the task): `strcpy`/`sprintf` calls, unchecked `malloc` results, and integer overflows in `count * sizeof(T)`.
+2. **Interprocedural blindness** (*context starvation*): On `SecVulEval`, even top models peak around ~24% F1 when locating bugs across real multi-file C projects.
+3. **Build-system bypass**: Without explicit guardrails, an agent runs `gcc src/foo.c` directly, ignores `CMakePresets.json`, leaves `compile_commands.json` stale, and hides strict-flag errors.
+4. **Context bloat**: Verbose output from CMake, `clang-tidy`, or `valgrind` fills the agent context window. Every gate must stay **silent on pass, and print compact, actionable diagnostics on failure**.
 
-#### Portes de vérification en couches (alignées sur `template-base`)
+#### Layered Verification Gates (Aligned with `template-base`)
 
-Chaque porte s'exécute via `scripts/verify.sh <flag>` (qui délègue aux modules `scripts/verify.d/`). En cas de succès, la sortie reste vide ou réduite à une ligne de statut ; en cas d'échec, le script affiche le chemin exact du fichier, la ligne, le nom de la règle et la commande de reproduction.
+Run each gate with `scripts/verify.sh <flag>`, which delegates to modules in `scripts/verify.d/`. On pass, output stays empty or shows one status line. On failure, the script prints the exact file path, line number, rule name, and reproduction command.
 
-| Porte (`verify.sh`) | Outils exécutés | Preset CMake utilisé | Latence cible | Hook `lefthook` | Bloquant CI |
+| Gate (`verify.sh`) | Tools Run | CMake Preset Used | Target Latency | `lefthook` Hook | Blocking in CI |
 | :--- | :--- | :--- | :--- | :--- | :---: |
-| `--format` | `treefmt --fail-on-change` (`clang-format`, `gersemi`) | Aucun | < 2 s | `pre-commit` | Oui |
-| `--lint` | Build Clang `-Werror`, `clang-tidy`, `cppcheck`, `lizard` | `clang-dev` | 5–20 s | `pre-push` (incrémental) | Oui |
-| `--unit` | `ctest --output-on-failure` (CMocka) + `gcovr` (seuils ligne/branche) | `gcc-coverage` | 5–20 s | `pre-push` | Oui |
-| `--sanitizers` | Build + `ctest` sous **ASan + UBSan + LSan** (+ `clang-tsan` si threads) | `clang-asan-ubsan` | 10–30 s | Manuel / agent avant fin de tâche | Oui |
-| `--security` | GCC `-fanalyzer` + Build `gcc-release-hardened` + `checksec --format=json` + `conftest` + `semgrep` + `betterleaks` + `syft`/`trivy` | `gcc-analyzer` & `gcc-release-hardened` | 20–60 s | `betterleaks` en `pre-commit`, reste en CI | Oui |
-| `--fuzz` | Rejeu du corpus + smoke fuzzing `libFuzzer` (`-max_total_time=15`) | `clang-fuzz` | 15–45 s | CI PR | Oui (si `enable_fuzzing`) |
-| `--abi` | `abidw` + `abidiff` contre la référence `.abi` versionnée | `gcc-debug` | 2–5 s | CI PR | Oui (si `project_type == library`) |
-| `--valgrind` | `valgrind --leak-check=full --track-origins=yes` sur `ctest` | `gcc-debug` | 30–120 s | CI nocturne / opt-in | Recommandé |
-| `--formal` | `cbmc` (ou `frama-c -eva`) sur les cibles critiques déclarées | Dédié | 1–10 min | CI nocturne / opt-in | Opt-in |
-| `--all` | Enchaîne `--format`, `--lint`, `--unit`, `--sanitizers`, `--security`, `--fuzz` (si actif), `--abi` (si library) | Multi-presets | 1–3 min | Gate finale agent & CI | Oui |
+| `--format` | `treefmt --fail-on-change` (`clang-format`, `gersemi`) | None | < 2 s | `pre-commit` | Yes |
+| `--lint` | Clang `-Werror` build, `clang-tidy`, `cppcheck`, `lizard` | `clang-dev` | 5-20 s | `pre-push` (incremental) | Yes |
+| `--unit` | `ctest --output-on-failure` (CMocka) + `gcovr` (line/branch limits) | `gcc-coverage` | 5-20 s | `pre-push` | Yes |
+| `--sanitizers` | Build + `ctest` with **ASan + UBSan + LSan** (+ `clang-tsan` if threaded) | `clang-asan-ubsan` | 10-30 s | Manual / agent before task end | Yes |
+| `--security` | GCC `-fanalyzer` + `gcc-release-hardened` build + `checksec --format=json` + `conftest` + `semgrep` + `betterleaks` + `syft`/`trivy` | `gcc-analyzer` & `gcc-release-hardened` | 20-60 s | `betterleaks` in `pre-commit`, rest in CI | Yes |
+| `--fuzz` | Corpus replay + `libFuzzer` smoke run (`-max_total_time=15`) | `clang-fuzz` | 15-45 s | CI PR | Yes (if `enable_fuzzing`) |
+| `--abi` | `abidw` + `abidiff` against versioned `.abi` baseline | `gcc-debug` | 2-5 s | CI PR | Yes (if `project_type == library`) |
+| `--valgrind` | `valgrind --leak-check=full --track-origins=yes` on `ctest` | `gcc-debug` | 30-120 s | Nightly CI / opt-in | Recommended |
+| `--formal` | `cbmc` (or `frama-c -eva`) on declared critical targets | Dedicated | 1-10 min | Nightly CI / opt-in | Opt-in |
+| `--all` | Runs `--format`, `--lint`, `--unit`, `--sanitizers`, `--security`, `--fuzz` (if active), `--abi` (if library) | Multi-presets | 1-3 min | Final agent & CI gate | Yes |
 
-#### Règles `.agents/stack-c.md` contre les pièges LLM récurrents
+#### `.agents/stack-c.md` Rules Against Common LLM Pitfalls
 
-Le fichier `.agents/stack-c.md` (chargé automatiquement par `AGENTS.md`) doit énoncer des interdits vérifiables et des patrons obligatoires :
-1. **Builds exclusivement via Presets** : Toujours utiliser `cmake --preset <nom>` et `cmake --build --preset <nom>` ; ne jamais appeler `gcc`/`clang` directement.
-2. **Fonctions bannies (vérifiées par Semgrep + `clang-tidy`)** : `gets`, `strcpy`, `strcat`, `sprintf`, `vsprintf`, `scanf("%s")`, `strncpy` (piège de non-terminaison `\0`), `strtok`, `atoi`/`atol`/`atof`, `rand`/`srand`, `system`, `mktemp`, `tmpnam`.
-3. **Arithmétique sûre et bornes** : Utiliser `size_t` pour les tailles et index ; ne jamais décrémenter un `size_t` avec `i >= 0` ; utiliser `<stdckdint.h>` (`ckd_mul`, `ckd_add`) en C23 (ou `__builtin_mul_overflow`) avant toute allocation dynamique ; annoter les tableaux flexibles avec `COUNTED_BY(field)`.
-4. **Zéro VLA et zéro mémoire non initialisée** : Interdiction des tableaux à longueur variable (`-Wvla`) ; initialisation systématique (`= {0}` ou `= {}` en C23) ; préférer `calloc` à `malloc` lorsque le coût est négligeable.
-5. **Gestion déterministe des ressources** : Patron unique de sortie `goto cleanup;` pour libérer mémoire, descripteurs et verrous ; mise à `nullptr` après `free` si le pointeur reste dans la portée ; documentation explicite de la propriété (*ownership*) dans chaque header.
-6. **Visibilité des symboles (`project_type == library`)** : Tout symbole interne doit être `static` ; compilation avec `-fvisibility=hidden` et macro d'export explicite (`MYLIB_API`) uniquement sur l'API publique dans `include/<pkg>/`.
-7. **Boucle agent obligatoire** : Après toute modification `.c`/`.h`, l'agent lance `./scripts/verify.sh --format --lint --sanitizers` avant de passer à la suite, puis `./scripts/verify.sh --all` avant de conclure.
+`.agents/stack-c.md` (loaded automatically by `AGENTS.md`) must state verifiable bans and mandatory patterns:
+1. **Build only through presets**: Always use `cmake --preset <name>` and `cmake --build --preset <name>`. Never call `gcc` or `clang` directly.
+2. **Banned functions (checked by Semgrep and `clang-tidy`)**: `gets`, `strcpy`, `strcat`, `sprintf`, `vsprintf`, `scanf("%s")`, `strncpy` (risk of missing `\0`), `strtok`, `atoi`/`atol`/`atof`, `rand`/`srand`, `system`, `mktemp`, `tmpnam`.
+3. **Safe arithmetic and bounds**: Use `size_t` for sizes and indices. Never decrement a `size_t` with `i >= 0`. Use `<stdckdint.h>` (`ckd_mul`, `ckd_add`) in C23 (or `__builtin_mul_overflow`) before any dynamic allocation. Annotate flexible arrays with `COUNTED_BY(field)`.
+4. **Zero VLAs and zero uninitialized memory**: Never use variable-length arrays (`-Wvla`). Initialize variables at declaration (`= {0}` or `= {}` in C23). Prefer `calloc` over `malloc` when cost is small.
+5. **Deterministic resource cleanup**: Use a single `goto cleanup;` exit path to free memory, file descriptors, and locks. Set pointers to `nullptr` after `free` if they stay in scope. Document ownership in every header.
+6. **Symbol visibility (`project_type == library`)**: Mark every internal symbol `static`. Compile with `-fvisibility=hidden` and use an explicit export macro (`MYLIB_API`) only on public APIs in `include/<pkg>/`.
+7. **Mandatory agent loop**: After every `.c` or `.h` edit, run `./scripts/verify.sh --format --lint --sanitizers` before moving on. Run `./scripts/verify.sh --all` before finishing.
 
-#### Mécanismes d'héritabilité (`template-base` -> `template-c` -> `template-<techno>-c`)
+#### Inheritance Mechanisms (`template-base` -> `template-c` -> `template-<techno>-c`)
 
-L'héritabilité via Copier doit éviter les conflits de fusion lors de `copier update`. `template-c` sépare strictement **fichiers gérés par le parent** et **points d'extension enfants** :
+Copier inheritance must prevent merge conflicts during `copier update`. `template-c` strictly separates **parent-controlled files** from **child extension points**:
 
-1. **Nix (`flake-parts`) — `nix/parts/c.nix`** :
-   - Expose des options extensibles (`cToolchain.extraPackages`, `cToolchain.hardeningDisable`, `cToolchain.compilerPackages`) plutôt qu'un `flake.nix` monolithique.
-   - `template-embedded-c` ajoute `nix/parts/embedded-c.nix` (`gcc-arm-embedded`, `openocd`, `probe-rs`, `unity-test`) et règle `hardeningDisable = [ "all" ]` pour la cross-compilation bare-metal.
-   - `template-ebpf-c` ajoute `nix/parts/ebpf-c.nix` (`libbpf`, `bpftool`, `llvmPackages.clang-unwrapped` pour `-target bpf`).
-2. **CMake modulaire — `cmake/` et `CMakePresets.json` v10** :
-   - `CMakePresets.json` racine importe deux fichiers via `"include"` : `cmake/presets/c-base.json` (géré par `template-c`) et `cmake/presets/local.json` (géré par le template enfant ou le projet).
-   - Les modules `cmake/CompilerWarnings.cmake`, `cmake/Hardening.cmake`, `cmake/Sanitizers.cmake`, `cmake/Coverage.cmake` définissent des cibles `INTERFACE` (`project_warnings`, `project_hardening`, `project_sanitizers`). Un template enfant surcharge ou complète ces cibles sans réécrire `CMakeLists.txt`.
-3. **Portes modulaires — `scripts/verify.d/`** :
-   - Le routeur `scripts/verify.sh` (hérité de `template-base`) découvre dynamiquement les scripts numérotés dans `scripts/verify.d/` :
+1. **Nix (`flake-parts`) — `nix/parts/c.nix`**:
+   - Defines extensible options (`cToolchain.extraPackages`, `cToolchain.hardeningDisable`, `cToolchain.compilerPackages`) instead of a monolithic `flake.nix`.
+   - `template-embedded-c` adds `nix/parts/embedded-c.nix` (`gcc-arm-embedded`, `openocd`, `probe-rs`, `unity-test`) and sets `hardeningDisable = [ "all" ]` for bare-metal cross-compilation.
+   - `template-ebpf-c` adds `nix/parts/ebpf-c.nix` (`libbpf`, `bpftool`, `llvmPackages.clang-unwrapped` for `-target bpf`).
+2. **Modular CMake — `cmake/` and `CMakePresets.json` v10**:
+   - The root `CMakePresets.json` imports two files with `"include"`: `cmake/presets/c-base.json` (controlled by `template-c`) and `cmake/presets/local.json` (controlled by the child template or project).
+   - `cmake/CompilerWarnings.cmake`, `cmake/Hardening.cmake`, `cmake/Sanitizers.cmake`, and `cmake/Coverage.cmake` define `INTERFACE` targets (`project_warnings`, `project_hardening`, `project_sanitizers`). A child template can extend or override these targets without rewriting `CMakeLists.txt`.
+3. **Modular gates — `scripts/verify.d/`**:
+   - The `scripts/verify.sh` router (inherited from `template-base`) discovers numbered scripts in `scripts/verify.d/`:
      - `10-c-format.sh`, `20-c-lint.sh`, `30-c-unit.sh`, `40-c-sanitizers.sh`, `50-c-security.sh`, `60-c-fuzz.sh`, `70-c-abi.sh`.
-   - Un template enfant insère `55-embedded-size.sh` (vérification budget Flash/RAM via `arm-none-eabi-size`) ou `55-ebpf-verifier.sh` (test de chargement BPF) sans modifier les scripts parents.
-4. **Policy-as-Code — `policy/`** :
-   - Chaque couche ajoute ses propres fichiers `.rego` dans `policy/` (`c_presets.rego`, `c_hardening.rego`, puis `embedded_memory.rego` ou `ebpf_caps.rego`), évalués ensemble par `conftest test`.
-5. **Paramétrage Copier (`copier.yml`)** :
-   - `project_type`: `executable` | `library` (active l'arborescence `include/<pkg>/`, le fichier `<pkg>.pc.in`, `-fvisibility=hidden`, la porte `--abi` via `libabigail`, et les cibles CMake `install`/`export`).
-   - `c_standard`: `23` (défaut) | `17` | `11`.
-   - `test_framework`: `cmocka` (défaut) | `unity`.
-   - `enable_threads`: `bool` (active le preset `clang-tsan` dans `--sanitizers`).
-   - `enable_fuzzing`: `bool` (génère `fuzz/`, corpus initial et porte `--fuzz`).
-   - `enable_formal`: `bool` (génère `formal/` avec harnais `cbmc` et porte `--formal`).
+   - A child template inserts `55-embedded-size.sh` (Flash/RAM budget check with `arm-none-eabi-size`) or `55-ebpf-verifier.sh` (BPF load check) without changing parent scripts.
+4. **Policy-as-Code — `policy/`**:
+   - Each layer adds its own `.rego` files in `policy/` (`c_presets.rego`, `c_hardening.rego`, then `embedded_memory.rego` or `ebpf_caps.rego`). `conftest test` evaluates all of them together.
+5. **Copier variables (`copier.yml`)**:
+   - `project_type`: `executable` | `library` (enables `include/<pkg>/`, `<pkg>.pc.in`, `-fvisibility=hidden`, the `--abi` gate with `libabigail`, and CMake `install`/`export` targets).
+   - `c_standard`: `23` (default) | `17` | `11`.
+   - `test_framework`: `cmocka` (default) | `unity`.
+   - `enable_threads`: `bool` (enables the `clang-tsan` preset in `--sanitizers`).
+   - `enable_fuzzing`: `bool` (creates `fuzz/`, seed corpus, and the `--fuzz` gate).
+   - `enable_formal`: `bool` (creates `formal/` with `cbmc` harnesses and the `--formal` gate).
 
 ---
 
-## 3. Matrice comparative synthétique
+## 3. Summary Comparison Matrix
 
-> **Légende Nixpkgs** : Attribut vérifié sur Nixpkgs amont (`pkgs.<attr>`), ou `❌ Absent` si indisponible en paquet top-level standard (nécessite overlay Nix, vendoring ou conteneur).
+> **Nixpkgs legend**: Verified attribute in upstream Nixpkgs (`pkgs.<attr>`), or `❌ Missing` when unavailable as a standard top-level package (requires a Nix overlay, vendoring, or container).
 
-| Outil | Catégorie | Maturité | Auto-fix | SARIF | Nixpkgs | Coût / Licence | Verdict `template-c` |
+| Tool | Category | Maturity | Auto-Fix | SARIF | Nixpkgs | Cost / License | `template-c` Verdict |
 | :--- | :--- | :--- | :---: | :---: | :--- | :--- | :--- |
-| **CMake (3.31/4.0) + Ninja** | 1 — Build | Production | Non | Non | `cmake`, `ninja` | Gratuit / BSD-3, Apache-2.0 | **Cœur obligatoire** |
-| **Meson (1.7/1.8)** | 1 — Build | Production | Non | Non | `meson` | Gratuit / Apache-2.0 | Alternative hors-template |
-| **`pkgconf`** | 1 — Dépendances | Production | Non | Non | `pkgconf` | Gratuit / ISC | **Cœur obligatoire** |
-| **`clang-format`** | 1 — Formatage | Production | **Oui** | Non | `clang-tools` | Gratuit / Apache-2.0 | **Cœur obligatoire** (via `treefmt`) |
-| **`gersemi`** | 1 — Formatage CMake | Production | **Oui** | Non | `gersemi` | Gratuit / MPL-2.0 | **Cœur obligatoire** (via `treefmt`) |
-| **`cmake-format`** | 1 — Formatage CMake | Déclinant | Oui | Non | `cmake-format` | Gratuit / GPL-3.0 | Remplacé par `gersemi` |
-| **`treefmt-nix`** | 1 — Orchestration fmt | Production | **Oui** | Non | Flake (`treefmt-nix`) | Gratuit / MIT | **Cœur obligatoire** |
-| **`ccache` / `mold`** | 1 — Accélération | Production | Non | Non | `ccache`, `mold` | Gratuit / GPL-3.0, MIT | Optionnels (devShell) |
-| **Clang (20/21/22)** | 2 — Compilateur | Production | Non | Natif (`-fdiagnostics-format`) | `llvmPackages_20/21.clang` | Gratuit / Apache-2.0 | **Cœur obligatoire** (dev/lint/fuzz) |
-| **GCC (15/16)** | 2 — Compilateur | Production | Non | Natif (`-fdiagnostics-add-output`) | `gcc15` / `gcc` | Gratuit / GPL-3.0 | **Cœur obligatoire** (analyzer/release) |
-| **`clang-tidy`** | 2 — Linter sémantique | Production | Partiel (`--fix`) | Natif (LLVM 20+) / `CodeChecker` | `clang-tools` | Gratuit / Apache-2.0 | **Cœur obligatoire** (`--lint`) |
-| **`include-what-you-use`** | 2 — Hygiène headers | Mature (couplé Clang) | Oui (`fix_includes`) | Non | `include-what-you-use` | Gratuit / NCSA | Optionnel (`--iwyu`, libs) |
-| **`cppcheck` (2.16–2.19)** | 3 — Analyse statique | Production | Non | **Natif** (2.16+) | `cppcheck` | Gratuit / GPL-3.0 (Premium payant) | **Cœur obligatoire** (`--lint`) |
-| **GCC `-fanalyzer`** | 3 — Analyse statique | Production (C) | Non | **Natif** (GCC 15+) | `gcc` | Gratuit / GPL-3.0 | **Cœur obligatoire** (`--security`) |
-| **`CodeChecker` (6.25+)** | 3 — Agrégateur CSA | Production | Non | **Natif** | `codechecker` | Gratuit / Apache-2.0 | Recommandé (CI SARIF unifié) |
-| **Meta `Infer`** | 3 — Analyse statique | Production (lourd) | Non | Via convertisseur | `infer` | Gratuit / MIT | Optionnel CI avancée |
-| **`flawfinder`** | 3 — Scanner lexical | Mature (limité) | Non | **Natif** | `flawfinder` | Gratuit / GPL-2.0 | Secondaire (redondant avec Semgrep) |
-| **`splint`** | 3 — Analyse statique | **Obsolète** | Non | Non | `splint` | Gratuit / GPL-2.0 | **À bannir** (incomp. C11/C23) |
-| **`lizard`** | 3 — Complexité | Production | Non | Non | `python3Packages.lizard` | Gratuit / MIT | **Cœur obligatoire** (`--lint`) |
-| **`libabigail` (`abidiff`)** | 3 — Stabilité ABI | Production | Non | Non | `libabigail` | Gratuit / Apache-2.0 | **Obligatoire si `library`** (`--abi`) |
-| **PVS-Studio / Coverity** | 3 — SAST commercial | Entreprise | Non | **Natif** | ❌ Absent (propriétaire) | Commercial (gratuit OSS) | Hors socle (option entreprise) |
-| **Polyspace / Astrée** | 3/7 — Formel commercial | Entreprise critique | Non | **Natif** | ❌ Absent (propriétaire) | Commercial | Hors socle (`embedded` certifié) |
-| **`checksec`** | 4 — Audit binaire | Production | Non | Non (JSON -> OPA) | `checksec` | Gratuit / BSD-3 | **Cœur obligatoire** (`--security`) |
-| **`checksec.rs` / `hardening-check`** | 4 — Audit binaire | Production | Non | Non (JSON) | ❌ Absent | Gratuit / BSD / GPL | Remplacés par `pkgs.checksec` |
-| **`Semgrep`** | 4 — SAST règles | Production (limité en C) | Partiel | **Natif** | `semgrep` | Gratuit (LGPL) / Pro | **Obligatoire** (API bannies C) |
-| **`CodeQL`** | 4 — SAST profond | Production | Non | **Natif** | ❌ Absent (CLI GitHub) | Gratuit OSS / GHAS | Workflow CI optionnel |
-| **`OPA / Conftest`** | 4 — Policy-as-Code | Production | Non | Via plugin | `conftest` | Gratuit / Apache-2.0 | **Cœur obligatoire** (`--security`) |
-| **`betterleaks`** | 4 — Secrets | Production | Non | **Natif** | `betterleaks` | Gratuit / MIT | **Cœur obligatoire** (pre-commit/CI) |
-| **`syft` + `Trivy`** | 4 — SBOM & CVE | Production | Non | **Natif** (Trivy) | `syft`, `trivy` | Gratuit / Apache-2.0 | **Cœur obligatoire** (`--security`) |
-| **ASan / UBSan / LSan / TSan** | 5 — Sanitizers | Production | Non | Non | Intégré Clang/GCC | Gratuit / Apache-2.0, GPL | **Cœur obligatoire** (`--sanitizers`) |
-| **MSan / RTSan / TySan** | 5 — Sanitizers avancés | Production (ciblé) | Non | Non | Intégré Clang 20+ | Gratuit / Apache-2.0 | Spécialisés (RT/TBAA/MSan rebuild) |
-| **`Valgrind` (3.24–3.26)** | 5 — Dynamique | Production | Non | Non (XML) | `valgrind` | Gratuit / GPL-3.0 (3.26+) | Recommandé (`--valgrind`, CI) |
-| **`CMocka`** | 5 — Tests & Mocking | Production | Non | Non (JUnit/TAP) | `cmocka` | Gratuit / Apache-2.0 | **Défaut obligatoire** (`--unit`) |
-| **`Unity`** | 5 — Tests embarqués | Production | Non | Non (TAP) | `unity-test` | Gratuit / MIT | Option `template-embedded-c` |
-| **`Check` / `Criterion`** | 5 — Tests isolés | Production | Non | Non (XML/JSON) | `check`, `criterion` | Gratuit / LGPL / MIT | Alternatives POSIX |
-| **`gcovr` (8+) / `llvm-cov`** | 5 — Couverture & MC/DC | Production | Non | Non (Cobertura/JSON) | `gcovr`, `llvmPackages.llvm` | Gratuit / BSD / Apache-2.0 | **Cœur obligatoire** (`--unit`) |
-| **`libFuzzer`** | 6 — Fuzzing CI | Maintenance (interface std) | Non | Non | Intégré Clang | Gratuit / Apache-2.0 | **Cœur si `enable_fuzzing`** (`--fuzz`) |
-| **`AFL++` (4.x)** | 6 — Fuzzing profond | Production | Non | Non | `aflplusplus` | Gratuit / Apache-2.0 | Recommandé (campagnes CI longues) |
-| **`Honggfuzz`** | 6 — Fuzzing matériel | Production | Non | Non | `honggfuzz` | Gratuit / Apache-2.0 | Optionnel (multi-thread / Intel PT) |
-| **`Mull` (LLVM 16–23)** | 6 — Mutation testing | Mature | Non | Non | ❌ Absent | Gratuit / Apache-2.0 | Optionnel CI (conteneur/overlay) |
-| **`theft` / `libfiu`** | 6 — PBT / Chaos | Niche / Stable | Non | Non | ❌ Absent | Gratuit / ISC / Public Domain | Optionnels (remplacé par `--wrap` OOM) |
-| **`CBMC` (6.x)** | 7 — Model checking | Production | Non | Via JSON/SARIF | `cbmc` | Gratuit / BSD-4 | **Défaut si `enable_formal`** (`--formal`) |
-| **`Frama-C` (32–34)** | 7 — Preuve formelle | Production (critique) | Non | Via plugin | `frama-c` | Gratuit / LGPL-2.1 | Recommandé (code critique / embarqué) |
-| **`ESBMC` / `SeaHorn`** | 7 — Vérif. formelle | Recherche / Industriel | Non | Partiel | ❌ Absent | Gratuit / Apache-2.0, BSD | Veille / spécialisé |
-| **`KLEE`** | 7 — Exécution symb. | Mature (recherche+) | Non | Non | `klee` | Gratuit / NCSA | Optionnel (génération de tests) |
-| **`Fil-C` / `TrapC`** | 7 — C sûr mémoire | Expérimental / Actif | Non | Non | ❌ Absent | BSD/Apache (Fil-C) | Veille 2026 (non standard) |
+| **CMake (3.31/4.0) + Ninja** | 1 — Build | Production | No | No | `cmake`, `ninja` | Free / BSD-3, Apache-2.0 | **Mandatory core** |
+| **Meson (1.7/1.8)** | 1 — Build | Production | No | No | `meson` | Free / Apache-2.0 | Outside-template alternative |
+| **`pkgconf`** | 1 — Dependencies | Production | No | No | `pkgconf` | Free / ISC | **Mandatory core** |
+| **`clang-format`** | 1 — Formatting | Production | **Yes** | No | `clang-tools` | Free / Apache-2.0 | **Mandatory core** (with `treefmt`) |
+| **`gersemi`** | 1 — CMake Formatting | Production | **Yes** | No | `gersemi` | Free / MPL-2.0 | **Mandatory core** (with `treefmt`) |
+| **`cmake-format`** | 1 — CMake Formatting | Declining | Yes | No | `cmake-format` | Free / GPL-3.0 | Replaced by `gersemi` |
+| **`treefmt-nix`** | 1 — Format Runner | Production | **Yes** | No | Flake (`treefmt-nix`) | Free / MIT | **Mandatory core** |
+| **`ccache` / `mold`** | 1 — Speedup | Production | No | No | `ccache`, `mold` | Free / GPL-3.0, MIT | Optional (devShell) |
+| **Clang (20/21/22)** | 2 — Compiler | Production | No | Native (`-fdiagnostics-format`) | `llvmPackages_20/21.clang` | Free / Apache-2.0 | **Mandatory core** (dev/lint/fuzz) |
+| **GCC (15/16)** | 2 — Compiler | Production | No | Native (`-fdiagnostics-add-output`) | `gcc15` / `gcc` | Free / GPL-3.0 | **Mandatory core** (analyzer/release) |
+| **`clang-tidy`** | 2 — Semantic Linter | Production | Partial (`--fix`) | Native (LLVM 20+) / `CodeChecker` | `clang-tools` | Free / Apache-2.0 | **Mandatory core** (`--lint`) |
+| **`include-what-you-use`** | 2 — Header Hygiene | Mature (Clang-coupled) | Yes (`fix_includes`) | No | `include-what-you-use` | Free / NCSA | Optional (`--iwyu`, libs) |
+| **`cppcheck` (2.16-2.19)** | 3 — Static Analysis | Production | No | **Native** (2.16+) | `cppcheck` | Free / GPL-3.0 (Paid Premium) | **Mandatory core** (`--lint`) |
+| **GCC `-fanalyzer`** | 3 — Static Analysis | Production (C) | No | **Native** (GCC 15+) | `gcc` | Free / GPL-3.0 | **Mandatory core** (`--security`) |
+| **`CodeChecker` (6.25+)** | 3 — CSA Aggregator | Production | No | **Native** | `codechecker` | Free / Apache-2.0 | Recommended (unified CI SARIF) |
+| **Meta `Infer`** | 3 — Static Analysis | Production (heavy) | No | With converter | `infer` | Free / MIT | Optional advanced CI |
+| **`flawfinder`** | 3 — Lexical Scanner | Mature (limited) | No | **Native** | `flawfinder` | Free / GPL-2.0 | Secondary (overlaps Semgrep) |
+| **`splint`** | 3 — Static Analysis | **Obsolete** | No | No | `splint` | Free / GPL-2.0 | **Ban** (no C11/C23 support) |
+| **`lizard`** | 3 — Complexity | Production | No | No | `python3Packages.lizard` | Free / MIT | **Mandatory core** (`--lint`) |
+| **`libabigail` (`abidiff`)** | 3 — ABI Stability | Production | No | No | `libabigail` | Free / Apache-2.0 | **Mandatory if `library`** (`--abi`) |
+| **PVS-Studio / Coverity** | 3 — Commercial SAST | Enterprise | No | **Native** | ❌ Missing (proprietary) | Commercial (free OSS) | Outside baseline (enterprise option) |
+| **Polyspace / Astrée** | 3/7 — Commercial Formal | Critical Enterprise | No | **Native** | ❌ Missing (proprietary) | Commercial | Outside baseline (certified `embedded`) |
+| **`checksec`** | 4 — Binary Audit | Production | No | No (JSON -> OPA) | `checksec` | Free / BSD-3 | **Mandatory core** (`--security`) |
+| **`checksec.rs` / `hardening-check`** | 4 — Binary Audit | Production | No | No (JSON) | ❌ Missing | Free / BSD / GPL | Replaced by `pkgs.checksec` |
+| **`Semgrep`** | 4 — Rule SAST | Production (limited in C) | Partial | **Native** | `semgrep` | Free (LGPL) / Pro | **Mandatory** (banned C APIs) |
+| **`CodeQL`** | 4 — Deep SAST | Production | No | **Native** | ❌ Missing (GitHub CLI) | Free OSS / GHAS | Optional CI workflow |
+| **`OPA / Conftest`** | 4 — Policy-as-Code | Production | No | With plugin | `conftest` | Free / Apache-2.0 | **Mandatory core** (`--security`) |
+| **`betterleaks`** | 4 — Secrets | Production | No | **Native** | `betterleaks` | Free / MIT | **Mandatory core** (pre-commit/CI) |
+| **`syft` + `Trivy`** | 4 — SBOM & CVE | Production | No | **Native** (Trivy) | `syft`, `trivy` | Free / Apache-2.0 | **Mandatory core** (`--security`) |
+| **ASan / UBSan / LSan / TSan** | 5 — Sanitizers | Production | No | No | Built into Clang/GCC | Free / Apache-2.0, GPL | **Mandatory core** (`--sanitizers`) |
+| **MSan / RTSan / TySan** | 5 — Advanced Sanitizers | Production (targeted) | No | No | Built into Clang 20+ | Free / Apache-2.0 | Specialized (RT/TBAA/MSan rebuild) |
+| **`Valgrind` (3.24-3.26)** | 5 — Dynamic Analysis | Production | No | No (XML) | `valgrind` | Free / GPL-3.0 (3.26+) | Recommended (`--valgrind`, CI) |
+| **`CMocka`** | 5 — Tests & Mocking | Production | No | No (JUnit/TAP) | `cmocka` | Free / Apache-2.0 | **Mandatory default** (`--unit`) |
+| **`Unity`** | 5 — Embedded Tests | Production | No | No (TAP) | `unity-test` | Free / MIT | Option for `template-embedded-c` |
+| **`Check` / `Criterion`** | 5 — Isolated Tests | Production | No | No (XML/JSON) | `check`, `criterion` | Free / LGPL / MIT | POSIX alternatives |
+| **`gcovr` (8+) / `llvm-cov`** | 5 — Coverage & MC/DC | Production | No | No (Cobertura/JSON) | `gcovr`, `llvmPackages.llvm` | Free / BSD / Apache-2.0 | **Mandatory core** (`--unit`) |
+| **`libFuzzer`** | 6 — CI Fuzzing | Maintenance (std interface) | No | No | Built into Clang | Free / Apache-2.0 | **Core if `enable_fuzzing`** (`--fuzz`) |
+| **`AFL++` (4.x)** | 6 — Deep Fuzzing | Production | No | No | `aflplusplus` | Free / Apache-2.0 | Recommended (long CI runs) |
+| **`Honggfuzz`** | 6 — Hardware Fuzzing | Production | No | No | `honggfuzz` | Free / Apache-2.0 | Optional (multi-thread / Intel PT) |
+| **`Mull` (LLVM 16-23)** | 6 — Mutation Testing | Mature | No | No | ❌ Missing | Free / Apache-2.0 | Optional CI (container/overlay) |
+| **`theft` / `libfiu`** | 6 — PBT / Chaos | Niche / Stable | No | No | ❌ Missing | Free / ISC / Public Domain | Optional (replaced by `--wrap` OOM) |
+| **`CBMC` (6.x)** | 7 — Model Checking | Production | No | With JSON/SARIF | `cbmc` | Free / BSD-4 | **Default if `enable_formal`** (`--formal`) |
+| **`Frama-C` (32-34)** | 7 — Formal Proof | Production (critical) | No | With plugin | `frama-c` | Free / LGPL-2.1 | Recommended (critical / embedded) |
+| **`ESBMC` / `SeaHorn`** | 7 — Formal Verification | Research / Industrial | No | Partial | ❌ Missing | Free / Apache-2.0, BSD | Monitor / specialized |
+| **`KLEE`** | 7 — Symbolic Execution | Mature (research+) | No | No | `klee` | Free / NCSA | Optional (test generation) |
+| **`Fil-C` / `TrapC`** | 7 — Memory-Safe C | Experimental / Active | No | No | ❌ Missing | BSD/Apache (Fil-C) | 2026 watch list (non-standard) |
 
 ---
 
-## 4. Angles morts majeurs de l'écosystème C en 2026
+## 4. Major Blind Spots of the C Ecosystem in 2026
 
-Même avec un outillage SOTA complet, huit faiblesses structurelles subsistent en 2026 et doivent rester explicites dans la conception de `template-c` :
+Even with complete state-of-the-art tooling, eight structural weaknesses remain in 2026. `template-c` must address them explicitly:
 
-1. **Absence de lockfile et de gestionnaire de paquets canonique** : Contrairement à Cargo (`Cargo.lock`), uv (`uv.lock`) ou Go (`go.sum`), le C n'a pas de manifeste standard. Les bibliothèques vendored (copiées dans `third_party/`) échappent souvent à `syft` et `trivy`, créant un risque direct de non-conformité EU CRA. *Parade* : imposer les dépendances via `flake.lock` (Nix) et interdire le vendoring non déclaré dans un registre SBOM/Conftest.
-2. **Opacité du préprocesseur et explosion combinatoire des `#ifdef`** : Un analyseur statique (`clang-tidy`, `cppcheck`, `-fanalyzer`, `CBMC`) ne vérifie que la branche prétraitée pour la configuration active. Du code mort ou vulnérable caché derrière `#ifdef TARGET_ARM` passe inaperçu sur un runner x86_64. *Parade* : minimiser les `#ifdef`, préférer l'injection de dépendances par fichiers d'implémentation séparés et tester une matrice de presets en CI.
-3. **Schisme `compile_commands.json` entre GCC et Clang** : Les outils d'analyse moderne (LSP `clangd`, `clang-tidy`, IWYU) reposent sur Clang, tandis que le durcissement Linux/embarqué et `-fanalyzer` reposent souvent sur GCC. Tout mélange des flags dans une base de compilation unique casse le linting. *Parade* : isoler strictement les répertoires de build par compilateur (`build/clang-*` et `build/gcc-*`).
-4. **Angle mort dynamique des lectures non initialisées** : ASan ne détecte pas les lectures mémoire non initialisées ; MSan exige de recompiler toute la chaîne de bibliothèques liées ; `-ftrivial-auto-var-init=zero` masque le bug logique en initialisant à zéro ; Valgrind Memcheck reste lent (20× à 50×) et incompatible avec ASan. *Parade* : combiner `-Wuninitialized`, GCC `-fanalyzer` et une passe `Valgrind` dédiée sur binaire Debug non instrumenté.
-5. **Limite intrinsèque du durcissement binaire** : `_FORTIFY_SOURCE=3`, Full RELRO, PIE, CET/PAC et Stack Canaries compliquent fortement l'exploitation, mais ne prouvent pas l'absence de corruption mémoire. `-fbounds-safety` progresse dans LLVM amont mais reste encore partiellement déployé sur l'écosystème Linux complet ; `Fil-C` impose un ramasse-miettes et un surcoût incompatible avec l'embarqué strict.
-6. **Coût combinatoire des analyses dynamiques mutuellement exclusives** : Impossible d'exécuter ASan, TSan, MSan, TySan, Valgrind et Coverage dans un même binaire. Une couverture dynamique complète impose 3 à 5 compilations distinctes en CI, d'où l'importance de `ccache`, `mold` et du découpage en portes (`--unit`, `--sanitizers`, `--valgrind`).
-7. **Manques dans Nixpkgs amont pour les disciplines avancées** : Plusieurs outils modernes utiles en C (`mull`, `esbmc`, `libfiu`, `theft`, `checksec-rs`) ne disposent pas de paquets standards dans Nixpkgs amont. Les intégrer exige des dérivations personnalisées ou des images OCI dédiées en CI.
-8. **Règles indécidables et faux sentiment de sécurité avec les agents IA** : Les linters vérifient les règles décidables (syntaxe, types locaux, API bannies), mais échouent sur les invariants protocolaires, les durées de vie complexes et les courses logiques. Sans tests unitaires ciblés, fuzzing (`LLVMFuzzerTestOneInput`) et vérification formelle (`CBMC`) sur les parseurs d'entrées non fiables, un agent IA peut satisfaire le compilateur tout en introduisant une faille exploitable.
+1. **No standard lockfile or canonical package manager**: Unlike Cargo (`Cargo.lock`), uv (`uv.lock`), or Go (`go.sum`), C has no standard manifest. Vendored libraries in `third_party/` often escape `syft` and `trivy`, creating an EU CRA compliance risk. *Mitigation*: Require dependencies through `flake.lock` (Nix) and ban undeclared vendoring with an SBOM/Conftest policy.
+2. **Preprocessor opacity and `#ifdef` explosion**: Static analyzers (`clang-tidy`, `cppcheck`, `-fanalyzer`, `CBMC`) check only the active preprocessed branch. Dead or vulnerable code hidden behind `#ifdef TARGET_ARM` goes unseen on an x86_64 runner. *Mitigation*: Minimize `#ifdef` blocks, use separate implementation files for dependency injection, and test a preset matrix in CI.
+3. **`compile_commands.json` split between GCC and Clang**: Modern analysis tools (`clangd`, `clang-tidy`, IWYU) rely on Clang, while Linux/embedded hardening and `-fanalyzer` often rely on GCC. Mixing flags in one compilation database breaks linting. *Mitigation*: Isolate build directories by compiler (`build/clang-*` and `build/gcc-*`).
+4. **Dynamic blind spot for uninitialized reads**: ASan does not detect uninitialized memory reads. MSan requires recompiling all linked libraries. `-ftrivial-auto-var-init=zero` hides the logic bug by zeroing memory. Valgrind Memcheck is slow (20x to 50x) and incompatible with ASan. *Mitigation*: Combine `-Wuninitialized`, GCC `-fanalyzer`, and a dedicated `Valgrind` run on an uninstrumented Debug binary.
+5. **Hard limits of binary hardening**: `_FORTIFY_SOURCE=3`, Full RELRO, PIE, CET/PAC, and Stack Canaries make exploitation much harder. They do not prove the absence of memory corruption. `-fbounds-safety` progresses in upstream LLVM but has only partial Linux ecosystem adoption. `Fil-C` adds garbage collection and overhead that do not fit strict embedded systems.
+6. **Combinatorial cost of mutually exclusive dynamic tools**: You cannot run ASan, TSan, MSan, TySan, Valgrind, and Coverage in the same binary. Full dynamic testing needs 3 to 5 separate builds in CI. Use `ccache`, `mold`, and split gates (`--unit`, `--sanitizers`, `--valgrind`).
+7. **Gaps in upstream Nixpkgs for advanced disciplines**: Several useful C tools (`mull`, `esbmc`, `libfiu`, `theft`, `checksec-rs`) lack standard upstream Nixpkgs packages. Using them requires custom derivations or dedicated OCI images in CI.
+8. **Undecidable rules and false confidence with AI agents**: Linters check decidable rules (syntax, local types, banned APIs). They miss protocol invariants, complex object lifetimes, and logical races. Without unit tests, fuzzing (`LLVMFuzzerTestOneInput`), and formal checks (`CBMC`) on untrusted parsers, an AI agent can pass compilation and still add an exploitable bug.
 
 ---
 
-## 5. Architecture de référence et snippets de configuration concrets
+## 5. Reference Architecture and Concrete Configuration Snippets
 
-### Arborescence cible de `template-c` (superposée à `template-base`)
+### Target Directory Tree of `template-c` (Overlaid on `template-base`)
 
 ```text
 .
@@ -566,7 +566,7 @@ Même avec un outillage SOTA complet, huit faiblesses structurelles subsistent e
 
 ---
 
-### 5.1 `.clang-tidy` (profil strict C pur)
+### 5.1 `.clang-tidy` (Strict Pure-C Profile)
 
 ```yaml
 # Strict clang-tidy configuration for pure C (C11/C17/C23) projects.
@@ -609,7 +609,7 @@ CheckOptions:
 
 ---
 
-### 5.2 `.clang-format` (formatage C23 déterministe)
+### 5.2 `.clang-format` (Deterministic C23 Formatting)
 
 ```yaml
 # Deterministic C23 formatting rules based on LLVM style.
@@ -641,7 +641,7 @@ ReflowComments: true
 
 ---
 
-### 5.3 `CMakePresets.json` (version 10 avec héritage enfant)
+### 5.3 `CMakePresets.json` (Version 10 with Child Inheritance)
 
 ```json
 {
@@ -660,7 +660,7 @@ ReflowComments: true
 }
 ```
 
-**`cmake/presets/c-base.json`** (géré par `template-c`) :
+**`cmake/presets/c-base.json`** (controlled by `template-c`):
 
 ```json
 {
@@ -784,7 +784,7 @@ ReflowComments: true
 
 ---
 
-### 5.4 `cmake/CompilerWarnings.cmake` et `cmake/Hardening.cmake`
+### 5.4 `cmake/CompilerWarnings.cmake` and `cmake/Hardening.cmake`
 
 ```cmake
 # cmake/CompilerWarnings.cmake
@@ -902,7 +902,7 @@ endfunction()
 
 ---
 
-### 5.5 `nix/parts/c.nix` (module `flake-parts` héritable)
+### 5.5 `nix/parts/c.nix` (Inheritable `flake-parts` Module)
 
 ```nix
 # nix/parts/c.nix
@@ -979,7 +979,7 @@ endfunction()
 
 ---
 
-### 5.6 `scripts/verify.d/c-verify.sh` (portes silencieuses en cas de succès)
+### 5.6 `scripts/verify.d/c-verify.sh` (Silent-on-Success Gates)
 
 ```bash
 #!/usr/bin/env bash
@@ -1120,7 +1120,7 @@ done
 
 ---
 
-### 5.7 `policy/c_hardening.rego` (validation OPA/Conftest sur `checksec`)
+### 5.7 `policy/c_hardening.rego` (OPA/Conftest Check on `checksec`)
 
 ```rego
 # policy/c_hardening.rego
@@ -1161,7 +1161,7 @@ deny[msg] if {
 
 ---
 
-### 5.8 `.agents/stack-c.md` (consignes opérationnelles concises pour agents IA)
+### 5.8 `.agents/stack-c.md` (Concise Operational Rules for AI Agents)
 
 ```markdown
 # C Stack Rules (C23 Strict Harness)
